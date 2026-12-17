@@ -12,6 +12,8 @@ disable-model-invocation: true
 
 ## Schritte
 
+> In einer Cloud-Session von Claude Code sind `gh issue …` und `gh repo view` gesperrt. Dort dieselben Schritte über `gh api` ausführen: Standard-Branch mit `gh api repos/<besitzer>/<repo> --jq .default_branch`, offene Issues mit `gh api "repos/<besitzer>/<repo>/issues?labels=factory&state=open"`, anlegen mit `gh api repos/<besitzer>/<repo>/issues -f title=… -F body=@<datei> -f 'labels[]=factory'`.
+
 1. **Spec finden:** `ls -d features/<PROJ-X>-*/` → darin muss `spec.md` liegen. Gibt es keine, abbrechen: „Für <PROJ-X> gibt es noch keine Spec. Erst `/write-spec`."
 
 2. **Prüfen, dass die Spec auf GitHub liegt.** Die Factory liest sie vom Standard-Branch, nicht von deinem Rechner.

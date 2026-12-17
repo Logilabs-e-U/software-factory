@@ -3,6 +3,7 @@ name: init
 description: Initialize a new Software Factory project. Reads docs/briefing.md, interviews the user, writes PRD, stack decision, design system and feature map, then scaffolds the chosen stack and fills .factory/setup.json. Run once at the very start.
 argument-hint: "optional: what you want to build"
 user-invocable: true
+disable-model-invocation: true
 ---
 
 # Project Initializer
@@ -39,9 +40,14 @@ Resolve before the feature map. Ask what the product must run on (web app, API, 
 
 Resolve with the user: language/runtime, framework, UI, data storage, login, tests, package manager, hosting.
 
+### Mandatory: Testmodus (when the product uses outside services)
+The Software Factory runs every job in a container **without a database server, without Docker and without any of the product's secrets** (the factory's own `GH_TOKEN` and Claude login are present in the job container; if the product uses a variable of the same name, e.g. `ANTHROPIC_API_KEY`, `dev` must drop it with `env -u`). Acceptance happens in a browser against the `dev` command. If the product needs a database, a login provider, an AI API, file storage, mail or payments, `docs/stack.md` must define a **Testmodus** under which the whole app runs with no outside service. Fill the section "Testmodus" of the template: one row per outside service (real vs. replacement), and what the page `/testmodus` offers so a browser-only tester can create states and trigger failures. `dev` and `preview` in `.factory/setup.json` set `APP_MODE=test`. Without this, the factory cannot accept a single feature. Products with no outside service delete the section.
+
+Test data the acceptance needs (sample files, fixtures) must exist in the repo **before** a spec is handed over: the agent that writes the hidden scenarios cannot know files the build agent will create later. Name them in the acceptance criteria.
+
 ### Mandatory: Design System
 > "Gibt es ein Design-System, Markenrichtlinien oder Vorbilder, an die ich mich halten soll?"
-Options: file/link from the user, a short description (colors, fonts, feel), or you propose one from two quick questions (what the product is, one adjective for the feel). `docs/design-system.md` gets written in every case.
+Options: file/link from the user, a short description (colors, fonts, feel), or you propose one from two quick questions (what the product is, one adjective for the feel). `docs/design-system.md` gets written in every case. The template ships a Logilabs default (calm, light only, shadcn/ui); keep it unless the user wants something else. Adapt the font and UI-library lines to the chosen stack (shadcn/ui and Geist only fit React/Next.js) and name the real target user in the wording rules.
 
 ## Write the Documents (show each draft, save after approval)
 
@@ -64,6 +70,11 @@ After the documents are approved:
      "checks": { "lint": "npm run lint", "typecheck": "npx tsc --noEmit", "test": "npm test", "build": "npm run build" }
    }
    ```
+   With a Testmodus, both commands set it, and `dev` drops same-named factory variables:
+   ```json
+   "dev": "env -u ANTHROPIC_API_KEY APP_MODE=test npm run dev -- -p $PORT -H 0.0.0.0",
+   "preview": "APP_MODE=test npm run build && APP_MODE=test npm run start -- -p $PORT -H 0.0.0.0"
+   ```
    `dev` and `preview` must listen on `$PORT` and on all interfaces (`0.0.0.0`). Remove the `_hinweis` key.
 3. **Run every check once locally** and fix until all pass.
 4. **Runtime not covered by the factory?** The factory job image has Node and Python (uv). For anything else (PHP, Ruby, Go, Java …) create `.factory/Dockerfile`:
@@ -83,6 +94,11 @@ After the documents are approved:
 - [ ] `.factory/setup.json` filled, all checks pass locally
 - [ ] `.factory/Dockerfile` if the runtime needs it
 - [ ] Backend checklist given to the user if there is a backend
+
+## Connect the repo to the factory
+Tell the user the two manual steps (you cannot do them):
+1. GitHub: edit the factory token and add this repository under "Repository access".
+2. Server: `cd /opt/software-factory && ./scripts/add-repo.sh <owner>/<repo>`
 
 ## Handoff
 > "Projekt steht. Nächster Schritt: `/write-spec PROJ-1` für **[erstes Feature]**. Danach `/to-factory PROJ-1`."

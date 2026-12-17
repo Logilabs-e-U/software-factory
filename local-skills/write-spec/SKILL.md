@@ -3,6 +3,7 @@ name: write-spec
 description: Write a full feature spec in an interview with the user (Grill Me). Saves features/PROJ-X-name/spec.md. Use locally before handing a feature to the Software Factory.
 argument-hint: "feature name or PROJ-X ID"
 user-invocable: true
+disable-model-invocation: true
 ---
 
 # Feature Spec Writer
