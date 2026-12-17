@@ -132,21 +132,14 @@ Ohne Domain funktioniert die Vorschau auch, dann aber nur über einfaches HTTP m
 
 Ab hier arbeitest du **auf deinem Rechner**. Die Specs schreibst du lokal mit Claude Code; die Factory bekommt nur das fertige Ergebnis.
 
-Klone das Factory-Repo auch lokal und installiere die drei lokalen Skills:
-
-```bash
-git clone https://github.com/AlexPEClub/software-factory.git
-cd software-factory
-./scripts/install-local-skills.sh
-```
+Installiere das Factory-Plugin für Claude Code. Die Schritte stehen in [plugin.md](plugin.md).
 
 Danach hast du in jedem Projekt diese Befehle in Claude Code (eine laufende Claude-Code-Sitzung vorher neu starten):
 
-- `/init`: richtet ein Projekt ein (Produktbeschreibung, Stack, Design, Feature-Liste)
-- `/write-spec`: erarbeitet mit dir im Interview die Spezifikation für ein Feature
-- `/to-factory`: übergibt eine fertige Spec als GitHub Issue an die Factory
-
-Die Skills sind Verknüpfungen auf diesen Ordner. Updates holst du dir mit `git pull` darin. **Verschieb oder lösch den Ordner danach nicht**, sonst findet Claude Code die Skills nicht mehr. Hast du ihn doch verschoben, führ `./scripts/install-local-skills.sh` am neuen Ort einfach noch einmal aus.
+- `/factory:init`: richtet ein Projekt ein (Produktbeschreibung, Stack, Design, Feature-Liste)
+- `/factory:write-spec`: erarbeitet mit dir im Interview die Spezifikation für ein Feature
+- `/factory:to-factory`: übergibt eine fertige Spec als GitHub Issue an die Factory
+- `/factory:bug`, `/factory:status`, `/factory:projects`: Fehler melden, Stand abfragen, Projekte zeigen
 
 ## 8. Ein Projekt anbinden
 
@@ -161,7 +154,7 @@ export FACTORY_SERVER=root@DEINE-SERVER-IP
 ~/software-factory/scripts/new-project.sh mein-projekt
 ```
 
-(Den Pfad zum Skript passt du an den Ort an, an den du die Factory in Schritt 7 geklont hast.)
+(Dafür brauchst du das Factory-Repo auf deinem Rechner: `gh repo clone Logilabs-e-U/software-factory ~/software-factory`. Liegt es woanders, passe den Pfad an.)
 
 Das Skript erledigt drei Dinge auf einmal:
 
@@ -172,7 +165,7 @@ Das Skript erledigt drei Dinge auf einmal:
 Dann im neuen Projektordner:
 
 1. Leg eine kurze Projektbeschreibung als `docs/briefing.md` ab: Was soll entstehen, für wen, was ist wichtig?
-2. Starte Claude Code und führe `/init` aus. Claude stellt dir Fragen und legt daraus Produktbeschreibung, Stack, Design-Vorgaben und die Feature-Liste an, inklusive `.factory/setup.json` mit den Befehlen für Installation, Start und Prüfungen.
+2. Starte Claude Code und führe `/factory:init` aus. Claude stellt dir Fragen und legt daraus Produktbeschreibung, Stack, Design-Vorgaben und die Feature-Liste an, inklusive `.factory/setup.json` mit den Befehlen für Installation, Start und Prüfungen.
 3. Prüf das Ergebnis und push es.
 
 ### Bestehendes Repo
@@ -184,16 +177,16 @@ cd /opt/software-factory
 ./scripts/add-repo.sh dein-github-name/dein-repo
 ```
 
-Führ danach im Projekt auf deinem Rechner ebenfalls `/init` aus, damit die Factory Stack und Prüfbefehle kennt.
+Führ danach im Projekt auf deinem Rechner ebenfalls `/factory:init` aus, damit die Factory Stack und Prüfbefehle kennt.
 
 Für jedes weitere Projekt wiederholst du einfach einen der beiden Wege. Alle Repos landen auf demselben Board; einen Neustart der Factory brauchst du nicht.
 
 ## 9. Die erste Aufgabe übergeben
 
-1. In Claude Code: `/write-spec`. Claude arbeitet die Spec im Interview mit dir aus und legt sie unter `features/PROJ-1-name/spec.md` ab.
+1. In Claude Code: `/factory:write-spec`. Claude arbeitet die Spec im Interview mit dir aus und legt sie unter `features/PROJ-1-name/spec.md` ab.
 2. Lies die Spec durch. **Die Spec ist der Vertrag:** Die Factory entwickelt genau das, was drinsteht, und ändert sie nie.
 3. Commit und push.
-4. `/to-factory`. Das legt ein GitHub Issue mit dem Label `factory` an, das auf die Spec zeigt.
+4. `/factory:to-factory`. Das legt ein GitHub Issue mit dem Label `factory` an, das auf die Spec zeigt.
 
 Innerhalb einer Minute übernimmt die Factory. Den Fortschritt siehst du auf dem Board:
 
@@ -297,7 +290,7 @@ Der Standard `maxParallel: 2` passt zum KVM 2: zwei Läufe mit je bis zu 3 GB pl
 
 | Problem | Lösung |
 |---|---|
-| Nichts passiert nach `/to-factory` | `journalctl -u software-factory -f` ansehen. Hat das Issue das Label `factory`? Ist das Repo mit `add-repo.sh` angebunden? |
+| Nichts passiert nach `/factory:to-factory` | `journalctl -u software-factory -f` ansehen. Hat das Issue das Label `factory`? Ist das Repo mit `add-repo.sh` angebunden? |
 | `config:error … Weder CLAUDE_CODE_OAUTH_TOKEN noch ANTHROPIC_API_KEY` | Schritt 4 wiederholen, dann `systemctl restart software-factory` |
 | Beim Token-Einfügen landet ein Teil als Befehl in der Shell | Der Token wurde umgebrochen. `history -c` ausführen (löscht den Rest aus dem Verlauf), dann Schritt 4 mit Strg+D wiederholen |
 | `board:error` in den Logs | `gh auth refresh -s project`, dann `systemctl restart software-factory` |

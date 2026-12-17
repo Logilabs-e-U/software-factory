@@ -1,0 +1,54 @@
+# Das Factory-Plugin für Claude Code
+
+Das Plugin bringt die Befehle, mit denen du aus Claude heraus mit der Factory arbeitest. Es liegt in diesem Repo unter `plugin/`, die Liste dazu in `.claude-plugin/marketplace.json`.
+
+## Befehle
+
+| Befehl | Was er tut |
+|---|---|
+| `/factory:projects` | zeigt alle Projekte der Factory mit offenen Aufgaben |
+| `/factory:status [projekt]` | was die Factory gerade tut und wo sie auf dich wartet |
+| `/factory:write-spec [projekt] <feature>` | erarbeitet im Interview die Spec eines Features |
+| `/factory:to-factory [projekt] PROJ-X` | übergibt eine fertige Spec an die Factory |
+| `/factory:bug [projekt] <was falsch ist>` | meldet einen Fehler, ohne Spec |
+| `/factory:init` | richtet ein frisch aus der Vorlage angelegtes Projekt ein (Produktbeschreibung, Stack, Design, Feature-Liste). Im Projekt ausführen, ohne Projektangabe |
+
+## Projekt angeben
+
+Das erste Wort ist das Projekt. Der Kurzname reicht: `office` für `Logilabs-e-U/logilabs-office`.
+
+```
+/factory:bug office Die Summe in der Monatsübersicht stimmt nicht
+/factory:to-factory office PROJ-2
+/factory:status
+```
+
+Lässt du es weg, gilt das Projekt, in dem die Session gerade steht. Steht sie in keinem, fragt Claude nach und zeigt die Auswahl. `/factory:status` ohne Projekt zeigt alle.
+
+Welche Organisation durchsucht wird, steht in `plugin/factory.json`.
+
+## Installieren
+
+**Claude Code im Terminal oder in der Desktop-App (lokal):**
+
+```bash
+claude plugin marketplace add Logilabs-e-U/software-factory
+```
+
+```bash
+claude plugin install factory@logilabs
+```
+
+Das Repo ist privat. Dein Rechner braucht dafür Zugriff über git, zum Beispiel nach `gh auth login` und `gh auth setup-git`. Liegt das Repo schon bei dir, geht auch `./scripts/install-local-skills.sh`.
+
+**Cloud-Sessions (claude.ai, App):** Plugins vom eigenen Rechner gelten dort nicht. Füge die Liste unter `claude.ai/customize/plugins` hinzu („Marketplace hinzufügen“, `Logilabs-e-U/software-factory`) und schalte `factory` ein. Neue Sessions haben die Befehle dann schon im Startbildschirm.
+
+**Alte Fassungen:** Liegen noch Kopien von `init`, `write-spec` oder `to-factory` unter `~/.claude/skills/` oder in einem Projekt unter `.claude/skills/`, lösch sie. Sonst gibt es die Befehle doppelt, und die Kopien veralten.
+
+## Aktualisieren
+
+```bash
+claude plugin marketplace update logilabs
+```
+
+Wer eine Änderung an den Befehlen veröffentlicht, erhöht `version` in `plugin/.claude-plugin/plugin.json`. Sonst holen installierte Fassungen die Änderung nicht.

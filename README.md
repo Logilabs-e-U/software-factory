@@ -11,8 +11,8 @@ Eine Software Factory mit Claude Code, die rund um die Uhr auf deinem eigenen Se
 
 **Du entscheidest, was gebaut wird. Die Factory baut es.**
 
-1. Du schreibst lokal mit Claude Code die Spec (`/write-spec`), prüfst sie und pushst sie.
-2. Du übergibst sie mit `/to-factory` an die Factory. Das legt ein GitHub Issue mit Label `factory` an, das auf die Spec zeigt.
+1. Du schreibst lokal mit Claude Code die Spec (`/factory:write-spec`), prüfst sie und pushst sie.
+2. Du übergibst sie mit `/factory:to-factory` an die Factory. Das legt ein GitHub Issue mit Label `factory` an, das auf die Spec zeigt.
 3. Ein Agent auf deinem Server prüft die Spec und schreibt Testszenarien. Ein zweiter Agent entwickelt: Architektur, Umsetzung, Tests, Pull Request mit Belegen (Checks, Screenshots, getroffene Annahmen). Ein dritter, unabhängiger Agent nimmt das Ergebnis mit den Testszenarien ab, die der Entwickler nie gesehen hat. Ist etwas unklar, fragt die Factory im Issue nach und macht weiter, sobald du antwortest.
 4. Du prüfst den Pull Request und mergst. **Gemergt wird immer von dir.**
 
@@ -49,7 +49,7 @@ Eigener Docker-Container pro Issue
 - **Playbook** (`playbooks/factory.md`): die festen Regeln für jeden Lauf. Stages melden, bei Unklarheit fragen statt raten, Pflicht-Checks, nie selbst mergen.
 - **Workflow** (`workflows/starter-kit/`): wie entwickelt wird. Standard ist der Workflow aus dem [AI Coding Starter Kit](https://github.com/AlexPEClub/ai-coding-starter-kit): `architecture → build → qa` auf Basis deiner Spec, mit getrennten Dateien pro Feature (`spec.md`, `design.md`, `qa-report.md`). Austauschbar, siehe [workflow.md](workflows/starter-kit/workflow.md).
 - **Stack-Packs** (`workflows/starter-kit/stacks/`): Regeln für einen bestimmten Stack (z. B. `nextjs`, `supabase`). Welche gelten, steht in `docs/stack.md` des Projekts. Die Factory ist stack-unabhängig.
-- **Lokale Skills** (`local-skills/`): `init` (Projekt aufsetzen inkl. Stack), `write-spec` (Spec im Interview erarbeiten), `to-factory` (an die Factory übergeben). Einmal pro Rechner installieren: `./scripts/install-local-skills.sh`.
+- **Plugin für Claude Code** (`plugin/`): `/factory:init` (Projekt aufsetzen inkl. Stack), `/factory:write-spec` (Spec im Interview erarbeiten), `/factory:to-factory` (Feature übergeben), `/factory:bug` (Fehler melden), `/factory:status` (was läuft, was wartet auf dich), `/factory:projects` (alle Projekte). Außer `init` und `projects` nimmt jeder Befehl als erstes Wort ein Projekt, z. B. `/factory:bug office Summe falsch`. Installation: [docs/plugin.md](docs/plugin.md).
 - **Projekt-Vorlage**: [factory-template](https://github.com/Logilabs-e-U/factory-template), stack-unabhängig. Neues Projekt: `./scripts/new-project.sh mein-projekt`.
 
 ## Voraussetzungen
@@ -70,8 +70,8 @@ Danach:
 1. **Claude-Login:** auf deinem Rechner `claude setup-token` ausführen und den Token als `CLAUDE_CODE_OAUTH_TOKEN=...` in `/etc/software-factory/secrets.env` eintragen
 2. **GitHub-Login** auf dem Server: `gh auth login -s project`
 3. **Factory starten:** `systemctl restart software-factory`
-4. **Auf deinem Rechner:** `./scripts/install-local-skills.sh`, dann `FACTORY_SERVER=root@DEINE-IP ./scripts/new-project.sh mein-projekt`. Legt das Repo aus der Vorlage an und bindet es samt Labels und Kanban-Board an die Factory an. Ein bestehendes Repo bindest du stattdessen auf dem Server mit `./scripts/add-repo.sh dein-name/dein-repo` an.
-5. Im Projekt: Briefing in `docs/briefing.md` → `/init` → pro Feature `/write-spec` → `/to-factory`
+4. **Auf deinem Rechner:** das Plugin installieren ([docs/plugin.md](docs/plugin.md), kurz: `/plugin install factory --marketplace Logilabs-e-U/software-factory`), dann `FACTORY_SERVER=root@DEINE-IP ./scripts/new-project.sh mein-projekt`. Legt das Repo aus der Vorlage an und bindet es samt Labels und Kanban-Board an die Factory an. Ein bestehendes Repo bindest du stattdessen auf dem Server mit `./scripts/add-repo.sh dein-name/dein-repo` an.
+5. Im Projekt: Briefing in `docs/briefing.md` → `/factory:init` → pro Feature `/factory:write-spec` → `/factory:to-factory`
 
 Die ausführliche Schritt-für-Schritt-Anleitung (inkl. Server bei Hostinger): [docs/hostinger-vps-setup.md](docs/hostinger-vps-setup.md).
 
@@ -103,7 +103,7 @@ Die Factory liest `.factory/setup.json` im Ziel-Repo:
 }
 ```
 
-`/init` legt sie passend zum Stack an. Braucht dein Stack eine andere Laufzeit als Node oder Python, ergänzt `/init` eine `.factory/Dockerfile`, die auf dem Factory-Image aufbaut.
+`/factory:init` legt sie passend zum Stack an. Braucht dein Stack eine andere Laufzeit als Node oder Python, ergänzt `/factory:init` eine `.factory/Dockerfile`, die auf dem Factory-Image aufbaut.
 
 ## Claude-Abo: was ist erlaubt?
 

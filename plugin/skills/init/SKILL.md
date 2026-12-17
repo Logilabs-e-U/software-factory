@@ -20,8 +20,9 @@ Interview the user until you reach a **complete shared understanding**:
 - **No fixed question limit** — stop when you truly understand the project
 
 ## Before Starting
+0. If `.factory/setup.json` does not exist in the working directory, stop: "Hier liegt kein Factory-Projekt. Lege das Repo aus der Vorlage an (GitHub: „Use this template“ bei der Factory-Vorlage, oder `scripts/new-project.sh <name>` aus dem Factory-Repo) und starte `/factory:init` in dessen Ordner."
 1. Read `docs/briefing.md`. If it contains a real briefing, note what it already answers and ask **only the gaps**. Do not re-ask what the briefing says.
-2. Read `docs/PRD.md`, `docs/stack.md`, `features/INDEX.md`. If the PRD is already filled in (not the template): "Dieses Projekt ist schon initialisiert. Nutze `/write-spec` für das nächste Feature." → Stop.
+2. Read `docs/PRD.md`, `docs/stack.md`, `features/INDEX.md`. If the PRD is already filled in (not the template): "Dieses Projekt ist schon initialisiert. Nutze `/factory:write-spec` für das nächste Feature." → Stop.
 3. Write everything in the language of the briefing / the user (German by default).
 
 ## Interview Phase
@@ -101,7 +102,7 @@ Tell the user the two manual steps (you cannot do them):
 2. Server: `cd /opt/software-factory && ./scripts/add-repo.sh <owner>/<repo>`
 
 ## Handoff
-> "Projekt steht. Nächster Schritt: `/write-spec PROJ-1` für **[erstes Feature]**. Danach `/to-factory PROJ-1`."
+> "Projekt steht. Nächster Schritt: `/factory:write-spec PROJ-1` für **[erstes Feature]**. Danach `/factory:to-factory PROJ-1`."
 
 ## Git Commit
 ```

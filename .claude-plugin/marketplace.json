@@ -1,0 +1,14 @@
+{
+  "name": "logilabs",
+  "description": "Werkzeuge von Logilabs für Claude Code.",
+  "owner": {
+    "name": "Logilabs"
+  },
+  "plugins": [
+    {
+      "name": "factory",
+      "source": "./plugin",
+      "description": "Mit der Software Factory arbeiten: Projekt aufsetzen, Spec schreiben, Feature oder Fehler an ein Projekt übergeben, Stand abfragen."
+    }
+  ]
+}
