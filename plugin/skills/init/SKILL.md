@@ -20,10 +20,24 @@ Interview the user until you reach a **complete shared understanding**:
 - **No fixed question limit** — stop when you truly understand the project
 
 ## Before Starting
-0. If `.factory/setup.json` does not exist in the working directory, stop: "Hier liegt kein Factory-Projekt. Lege das Repo aus der Vorlage an (GitHub: „Use this template“ bei der Factory-Vorlage, oder `scripts/new-project.sh <name>` aus dem Factory-Repo) und starte `/factory:init` in dessen Ordner."
+0. If `.factory/setup.json` does not exist in the working directory, there is no project here yet. Do not stop; offer to create it (section "Create the project repo" below), then continue in the new folder.
 1. Read `docs/briefing.md`. If it contains a real briefing, note what it already answers and ask **only the gaps**. Do not re-ask what the briefing says.
 2. Read `docs/PRD.md`, `docs/stack.md`, `features/INDEX.md`. If the PRD is already filled in (not the template): "Dieses Projekt ist schon initialisiert. Nutze `/factory:write-spec` für das nächste Feature." → Stop.
 3. Write everything in the language of the briefing / the user (German by default).
+
+## Create the project repo (only when step 0 found no project)
+Settings: `${CLAUDE_PLUGIN_ROOT}/factory.json` (`organisation` = owner of the new repo, `vorlage` = template repo).
+
+1. Ask for the project name (lowercase, hyphens, e.g. `logilabs-rechnungen`). Recommend one if the user already said what they want to build. If the user means an existing project instead, they want `/factory:write-spec`; say so and stop.
+2. Show what you are about to do (new private repo `<organisation>/<name>` from the template) and wait for the user's okay.
+3. Create it from the template:
+   ```bash
+   gh api repos/<vorlage>/generate -f owner=<organisation> -f name=<name> -F private=true --jq .full_name
+   ```
+   - Fails because the template is not marked as a template: tell the user to tick "Template repository" under Settings → General of the template repo, then retry.
+   - Fails in a Claude Code cloud session (repository creation is not allowed there): tell the user to open the template on GitHub, click **Use this template → Create a new repository** (owner `<organisation>`, private), start a new session with that repo selected and run `/factory:init` again. Stop.
+4. GitHub fills the repo asynchronously. Wait until `gh api "repos/<organisation>/<name>/contents/.factory/setup.json" --jq .path` succeeds (retry for up to a minute), then clone it next to the working directory (`gh repo clone <organisation>/<name>`) and work in that folder from here on. Tell the user where it is.
+5. Remind the user at the end of init (section "Connect the repo to the factory") that the factory does not poll the new repo yet.
 
 ## Interview Phase
 Cover through natural conversation:
@@ -100,6 +114,7 @@ After the documents are approved:
 Tell the user the two manual steps (you cannot do them):
 1. GitHub: edit the factory token and add this repository under "Repository access".
 2. Server: `cd /opt/software-factory && ./scripts/add-repo.sh <owner>/<repo>`
+3. So that cloud sessions list the project: add `<owner>/<repo>` to `projekte` in `plugin/factory.json` of the Software Factory repo and raise the plugin version there.
 
 ## Handoff
 > "Projekt steht. Nächster Schritt: `/factory:write-spec PROJ-1` für **[erstes Feature]**. Danach `/factory:to-factory PROJ-1`."

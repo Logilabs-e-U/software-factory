@@ -1,7 +1,7 @@
 {
   "name": "factory",
   "description": "Mit der Software Factory arbeiten: Projekt aufsetzen, Spec schreiben, Feature oder Fehler an ein Projekt übergeben, Stand abfragen.",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "author": {
     "name": "Logilabs"
   }

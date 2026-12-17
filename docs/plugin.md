@@ -11,7 +11,7 @@ Das Plugin bringt die Befehle, mit denen du aus Claude heraus mit der Factory ar
 | `/factory:write-spec [projekt] <feature>` | erarbeitet im Interview die Spec eines Features |
 | `/factory:to-factory [projekt] PROJ-X` | übergibt eine fertige Spec an die Factory |
 | `/factory:bug [projekt] <was falsch ist>` | meldet einen Fehler, ohne Spec |
-| `/factory:init` | richtet ein frisch aus der Vorlage angelegtes Projekt ein (Produktbeschreibung, Stack, Design, Feature-Liste). Im Projekt ausführen, ohne Projektangabe |
+| `/factory:init` | startet ein neues Projekt: legt bei Bedarf das Repo aus der Vorlage an und richtet es ein (Produktbeschreibung, Stack, Design, Feature-Liste) |
 
 ## Projekt angeben
 
