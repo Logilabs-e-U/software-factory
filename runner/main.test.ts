@@ -9,8 +9,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
   buildPrompt, caddyConfig, humanCommentsSinceFactory, lastFactoryMarker, readJobFile, redact,
-  reworksSinceApproval, setFactoryLogin, writeJobFile, type Config,
+  canAnswer, isOwnTask, loginProblem, reworksSinceApproval, setFactoryLogin, triggerOf, writeJobFile, type Config,
 } from "./main.ts";
+import { createTaskSource, githubIssues, stageOf } from "./tasks.ts";
 
 const tmp = () => mkdtempSync(join(tmpdir(), "sf-test-"));
 const cfg = (extra: Partial<Config> = {}): Config => ({
@@ -97,6 +98,99 @@ test("Der Agent sieht Kommentare nicht berechtigter Personen nicht", () => {
   assert.ok(prompt.includes("ausgeblendet"));
 });
 
+// ---------- Eigener Bot-Account ----------
+
+test("Mit Bot-Account kann sich die Factory ihre Rückfrage nicht selbst beantworten", () => {
+  const bot = cfg({ botLogin: "alex", allowedUsers: ["daniel"] });
+  const own = issue([c("alex", "<!-- software-factory:question:check -->\nFrage?"), c("alex", "Option A")]);
+  assert.equal(humanCommentsSinceFactory(bot, own).length, 0);
+  assert.equal(canAnswer(bot, "Alex"), false);
+  // Maßgeblich ist botLogin aus der Config, nicht der gerade angemeldete Login
+  assert.equal(canAnswer(cfg({ botLogin: "logilabs-factory", allowedUsers: ["alex"] }), "alex"), true);
+  const human = issue([c("alex", "<!-- software-factory:question:check -->\nFrage?"), c("Daniel", "Option B")]);
+  assert.equal(humanCommentsSinceFactory(bot, human).length, 1);
+});
+
+test("Der Runner startet nur unter dem vorgesehenen Bot-Account", () => {
+  assert.equal(loginProblem(cfg(), "irgendwer"), null);
+  assert.equal(loginProblem(cfg({ botLogin: "logilabs-factory", allowedUsers: ["daniel"] }), "Logilabs-Factory"), null);
+  assert.match(loginProblem(cfg({ botLogin: "logilabs-factory", allowedUsers: ["daniel"] }), "daniel")!, /erwartet wird der Bot-Account/);
+  assert.match(loginProblem(cfg({ botLogin: "logilabs-factory" }), "logilabs-factory")!, /allowedUsers/);
+  assert.match(loginProblem(cfg({ botLogin: "logilabs-factory", allowedUsers: ["logilabs-factory"] }), "logilabs-factory")!, /allowedUsers/);
+});
+
+test("Aufgaben, die der Bot selbst angelegt hat, startet die Factory nicht", () => {
+  const bot = cfg({ botLogin: "logilabs-factory", allowedUsers: ["daniel"] });
+  assert.equal(isOwnTask(bot, { ...issue([]), author: { login: "Logilabs-Factory" } }), true);
+  assert.equal(isOwnTask(bot, { ...issue([]), author: { login: "daniel" } }), false);
+  assert.equal(isOwnTask(cfg(), { ...issue([]), author: { login: "alex" } }), false);
+});
+
+// ---------- Auslöser eines Laufs ----------
+
+test("Auslöser: wer die Arbeit angestoßen hat, bleibt über Prüfung, Bau und Abnahme derselbe", () => {
+  const conf = cfg({ allowedUsers: ["daniel", "eva"] });
+  const fresh = { ...issue([]), author: { login: "daniel" } };
+  assert.equal(triggerOf(conf, fresh, "new"), "daniel");
+  const answered = { ...issue([c("alex", "<!-- software-factory:question:check -->\nFrage?"), c("daniel", "A"), c("eva", "doch B")]), author: { login: "daniel" } };
+  assert.equal(triggerOf(conf, answered, "answer"), "eva");
+  assert.equal(triggerOf(conf, answered, "rework"), "factory");
+  // Bau nach der Freigabe und Abnahme laufen mit Modus "new": Sie zählen für den, der zuletzt angestoßen hat
+  const approved = { ...issue([c("alex", "<!-- software-factory:approved:check -->")]), author: { login: "daniel" } };
+  assert.equal(triggerOf(conf, approved, "new", { previous: "eva" }), "eva");
+  assert.equal(triggerOf(conf, approved, "new"), "daniel");
+  // Verlorener Lauf: automatisch neu gestartet, auch wenn inzwischen jemand kommentiert hat
+  assert.equal(triggerOf(conf, answered, "retry", { lost: true, previous: "daniel" }), "factory");
+  assert.equal(triggerOf(conf, issue([]), "new"), "unbekannt");
+  assert.equal(triggerOf(conf, { ...issue([]), author: { login: "dependabot[bot]" } }, "new"), "dependabot[bot]");
+  assert.equal(triggerOf(conf, { ...issue([]), author: { login: "a b=c\"d" } }, "new"), "abcd");
+});
+
+// ---------- Aufgabenquelle GitHub ----------
+
+function fakeGh(answers: Record<string, string> = {}) {
+  const seen: { args: string[]; input?: string }[] = [];
+  const gh = async (args: string[], input?: string) => {
+    seen.push({ args, input });
+    return answers[args.slice(0, 2).join(" ")] ?? "";
+  };
+  return { gh, seen };
+}
+
+test("GitHub: offene Aufgaben kommen älteste zuerst und nur mit dem Factory-Label", async () => {
+  const { gh, seen } = fakeGh({ "issue list": JSON.stringify([{ ...issue([]), number: 9 }, { ...issue([]), number: 3 }]) });
+  const list = await githubIssues(gh).listNewTasks("a/b", "factory");
+  assert.deepEqual(list.map((t) => t.number), [3, 9]);
+  assert.deepEqual(seen[0].args.slice(0, 8), ["issue", "list", "-R", "a/b", "--label", "factory", "--state", "open"]);
+  assert.ok(seen[0].args.includes("number,title,body,url,author,labels,comments"));
+});
+
+test("GitHub: Status setzen tauscht das Label und aktualisiert die Aufgabe", async () => {
+  const { gh, seen } = fakeGh();
+  const task = { ...issue([]), labels: [{ name: "factory" }, { name: "factory:new" }, { name: "bug" }] };
+  await githubIssues(gh).setStage("a/b", task, "checking");
+  assert.deepEqual(seen[0].args, ["issue", "edit", "7", "-R", "a/b", "--add-label", "factory:checking", "--remove-label", "factory:new"]);
+  assert.equal(stageOf(task), "checking");
+  assert.deepEqual(task.labels.map((l) => l.name).sort(), ["bug", "factory", "factory:checking"]);
+});
+
+test("GitHub: Kommentare der Factory tragen den Marker", async () => {
+  const { gh, seen } = fakeGh({ "issue view": JSON.stringify({ comments: [c("daniel", "Hallo")] }) });
+  const source = githubIssues(gh);
+  await source.postComment("a/b", 7, "failed:build", "Text");
+  assert.equal(seen[0].input, "<!-- software-factory:failed:build -->\nText");
+  assert.equal((await source.readComments("a/b", 7))[0].body, "Hallo");
+  await source.linkPR("a/b", 7, "https://x/pull/1");
+  assert.equal(seen.length, 2); // GitHub verknüpft selbst, kein weiterer Aufruf
+});
+
+test("Unbekannte Aufgabenquelle wird beim Start abgelehnt", () => {
+  const { gh } = fakeGh();
+  assert.equal(createTaskSource(undefined, gh).kind, "github");
+  assert.equal(createTaskSource("github", gh).kind, "github");
+  assert.throws(() => createTaskSource("clickup", gh), /Unbekannte Aufgabenquelle/);
+});
+
 // ---------- Vorschau ----------
 
 test("Caddy: mit Domain HTTPS, ohne Domain nur HTTP", () => {
@@ -171,7 +265,7 @@ async function finishRun(phase: "check" | "build" | "accept", files: Record<stri
   mkdirSync(dir, { recursive: true });
   for (const [f, content] of Object.entries(files)) writeFileSync(join(dir, f), content);
   calls.length = 0;
-  await finish(config, { name: "sf-a-b-7", repo: "a/b", issue: 7, phase, mode: "new", running: false,
+  await finish(config, { name: "sf-a-b-7", repo: "a/b", issue: 7, phase, mode: "new", trigger: "daniel", running: false,
     startedAt: "2026-11-11T10:00:00Z", finishedAt: "2026-11-11T10:05:00Z", exitCode }, reason);
   const metric = JSON.parse(readFileSync(join(config.dataDir, "metrics.jsonl"), "utf8").trim());
   const failedComment = calls.find((x) => x.cmd[1] === "issue" && x.cmd[2] === "comment")?.stdin ?? "";
@@ -196,6 +290,15 @@ test("Bau mit grünen Checks auf dem gepushten Commit geht in die Abnahme", asyn
   const r = await finishRun("build", { "status.json": '{"status":"accepting","pr":"https://x/pull/1"}', "verify.json": verify, "claude.jsonl": result() });
   assert.equal(r.metric.status, "accepting");
   assert.equal(r.failedComment, "");
+});
+
+test("Jeder Lauf wird mit Repo, Auslöser, Dauer und Kosten festgehalten", async () => {
+  const r = await finishRun("accept", { "status.json": '{"status":"review"}', "claude.jsonl": result({ total_cost_usd: 1.25 }) });
+  assert.equal(r.metric.repo, "a/b");
+  assert.equal(r.metric.source, "github");
+  assert.equal(r.metric.trigger, "daniel");
+  assert.equal(r.metric.seconds, 300);
+  assert.equal(r.metric.costUsd, 1.25);
 });
 
 test("Abnahme mit gemeldetem Erfolg, aber CLI-Fehler zählt als Fehlschlag", async () => {
@@ -223,7 +326,7 @@ test("Fehlerkommentar enthält keine Server-Dateien und keine Tokens", async () 
   symlinkSync(secret, join(dir, "claude.err"));
   writeFileSync(join(dir, "claude.jsonl"), result({ result: "Token war sk-ant-oat01-AUCHGEHEIM" }));
   calls.length = 0;
-  await finish(config, { name: "x", repo: "a/b", issue: 7, phase: "build", mode: "new", running: false,
+  await finish(config, { name: "x", repo: "a/b", issue: 7, phase: "build", mode: "new", trigger: "", running: false,
     startedAt: "2026-11-11T10:00:00Z", finishedAt: "2026-11-11T10:05:00Z", exitCode: 1 });
   const posted = calls.map((x) => x.stdin).join("\n");
   assert.ok(!posted.includes("GEHEIM"));

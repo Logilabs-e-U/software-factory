@@ -3,9 +3,28 @@
 # und verknüpft es mit dem Board. Gibt es noch kein Board, wird eins angelegt.
 #   ./scripts/add-repo.sh besitzer/repo
 # Für jedes weitere Repo einfach erneut ausführen; alle Repos teilen sich ein Board.
+#   ./scripts/add-repo.sh besitzer/repo --ohne-board   (kein Board anlegen, der Status steht dann nur als Label am Issue)
 set -euo pipefail
-REPO="${1:?Aufruf: ./scripts/add-repo.sh besitzer/repo}"
+USAGE="Aufruf: ./scripts/add-repo.sh besitzer/repo [--ohne-board]"
+REPO=""; BOARD=1
+for ARG in "$@"; do
+  case "$ARG" in
+    --ohne-board) BOARD=0 ;;
+    -*) echo "Unbekannte Option: $ARG" >&2; echo "$USAGE" >&2; exit 2 ;;
+    *) [ -z "$REPO" ] || { echo "$USAGE" >&2; exit 2; }; REPO="$ARG" ;;
+  esac
+done
+[ -n "$REPO" ] || { echo "$USAGE" >&2; exit 2; }
 CONF="${FACTORY_CONFIG:-/etc/software-factory/config.json}"
+SECRETS="$(dirname "$CONF")/secrets.env"
+
+# Mit Bot-Account: als der Bot arbeiten, nicht als der Mensch, der gerade angemeldet ist.
+# So zeigt sich hier schon, ob der Token für dieses Repo reicht.
+if [ -z "${GH_TOKEN:-}" ] && [ -r "$SECRETS" ] && grep -qE '^GH_TOKEN=.' "$SECRETS"; then
+  # Wie systemd beim Einlesen der Datei: Leerraum und Zeilenende (auch CR) am Schluss sowie umschließende Anführungszeichen entfernen
+  GH_TOKEN="$(grep -E '^GH_TOKEN=' "$SECRETS" | tail -n 1 | cut -d= -f2- | sed -E 's/[[:space:]]+$//; s/^"(.*)"$/\1/; s/^'"'"'(.*)'"'"'$/\1/')"
+  if [ -n "$GH_TOKEN" ]; then export GH_TOKEN; else unset GH_TOKEN; fi
+fi
 
 gh repo view "$REPO" --json name >/dev/null 2>&1 || { echo "Repo $REPO nicht gefunden oder kein Zugriff (gh auth status prüfen)."; exit 1; }
 
@@ -35,7 +54,10 @@ fi
 if [ -f "$CONF" ] && jq -e '.factoryRepo == "AUTO"' "$CONF" >/dev/null 2>&1; then
   ORIGIN=$(git -C "$(dirname "$0")/.." remote get-url origin 2>/dev/null | sed -E 's#^(git@github\.com:|https://github\.com/)##; s#\.git$##')
   ME=$(gh api user --jq .login)
-  if [ -n "$ORIGIN" ] && [ "${ORIGIN%%/*}" = "$ME" ]; then FR="$ORIGIN"; else FR=""; fi
+  FR=""
+  if [ -n "$ORIGIN" ] && [ "${ORIGIN%%/*}" = "$ME" ]; then FR="$ORIGIN"
+  # Mit Bot-Account gehört der Fork nicht dem angemeldeten Login: Es zählt, ob der Token dort schreiben darf
+  elif [ -n "$ORIGIN" ] && gh repo view "$ORIGIN" --json viewerPermission --jq .viewerPermission 2>/dev/null | grep -qE '^(WRITE|MAINTAIN|ADMIN)$'; then FR="$ORIGIN"; fi
   TMP=$(mktemp)
   jq --arg r "$FR" '.factoryRepo = $r' "$CONF" > "$TMP" && mv "$TMP" "$CONF"
   if [ -n "$FR" ]; then echo "Verbesserungs-Vorschläge landen in $FR."
@@ -44,17 +66,26 @@ fi
 
 # Board: vorhandenes verknüpfen, sonst einmalig anlegen
 NEW_BOARD=0
-if [ -f "$CONF" ]; then
+if [ "$BOARD" = 0 ]; then
+  echo "Ohne Board: Den Status siehst du als Label am Issue."
+elif [ -f "$CONF" ]; then
   if ! jq -e '(.project.number | type) == "number" and .project.owner != "DEIN-GITHUB-NAME"' "$CONF" >/dev/null 2>&1; then
     OWNER="${REPO%%/*}"
     echo "Noch kein Board eingetragen, lege eins an ($OWNER):"
-    NR=$(gh project create --owner "$OWNER" --title "Software Factory" --format json --jq .number) \
-      || { echo "Board konnte nicht angelegt werden. Fehlt die Berechtigung? → gh auth refresh -s project"; exit 1; }
-    TMP=$(mktemp)
-    jq --arg o "$OWNER" --argjson n "$NR" '.project = {owner: $o, number: $n}' "$CONF" > "$TMP" && mv "$TMP" "$CONF"
-    echo "  ✓ Board $NR angelegt und in $CONF eingetragen"
-    NEW_BOARD=1
+    if NR=$(gh project create --owner "$OWNER" --title "Software Factory" --format json --jq .number); then
+      TMP=$(mktemp)
+      jq --arg o "$OWNER" --argjson n "$NR" '.project = {owner: $o, number: $n}' "$CONF" > "$TMP" && mv "$TMP" "$CONF"
+      echo "  ✓ Board $NR angelegt und in $CONF eingetragen"
+      NEW_BOARD=1
+    else
+      # Kein Abbruch: Das Repo ist angebunden, die Factory arbeitet auch ohne Board (Status als Label am Issue)
+      echo "  Board konnte nicht angelegt werden, es geht ohne Board weiter. Dem Token fehlt das Recht für Projects"
+      echo "  (Login mit gh auth login: gh auth refresh -s project). Ohne diese Meldung: --ohne-board anhängen."
+      BOARD=0
+    fi
   fi
+fi
+if [ "$BOARD" = 1 ] && [ -f "$CONF" ]; then
   OWNER=$(jq -r '.project.owner' "$CONF"); NR=$(jq -r '.project.number' "$CONF")
   gh project link "$NR" --owner "$OWNER" --repo "$REPO" >/dev/null 2>&1 && echo "Mit Board $OWNER/$NR verknüpft." || true
   URL=$(gh project view "$NR" --owner "$OWNER" --format json --jq .url 2>/dev/null || true)

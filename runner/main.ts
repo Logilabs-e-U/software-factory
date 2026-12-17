@@ -8,6 +8,7 @@ import {
   rmSync, statSync, writeFileSync, writeSync, chownSync,
 } from "node:fs";
 import { join } from "node:path";
+import { createTaskSource, MARK, stageOf, type Comment, type Task, type TaskSource } from "./tasks.ts";
 
 export type Config = {
   repos: string[];
@@ -25,6 +26,10 @@ export type Config = {
   maxReworks: number;
   /** GitHub-Nutzer, deren Kommentare die Factory als Antwort oder Änderungswunsch annimmt (zusätzlich zum eigenen Login) */
   allowedUsers?: string[];
+  /** Erwarteter GitHub-Login der Factory (eigener Bot-Account). Läuft der Runner unter einem anderen Login, startet er nicht. */
+  botLogin?: string;
+  /** Woher die Aufgaben kommen. Umgesetzt ist bisher nur "github" (Issues). */
+  taskSource?: string;
   project?: { owner: string; number: number };
   /** Factory-Repo, in dem der Verbesserungs-Lauf Vorschläge als Pull Request öffnet */
   factoryRepo?: string;
@@ -34,14 +39,12 @@ export type Config = {
   preview?: { host: string; domain?: string; password: string; max?: number; memory?: string };
 };
 
-type Comment = { author: { login: string } | null; body: string; createdAt: string };
-type Issue = { number: number; title: string; body: string; url: string; labels: { name: string }[]; comments: Comment[] };
-type Container = { name: string; repo: string; issue: number; phase: Phase; mode: string; running: boolean; startedAt: string; finishedAt: string; exitCode: number };
+type Issue = Task;
+type Container = { name: string; repo: string; issue: number; phase: Phase; mode: string; trigger: string; running: boolean; startedAt: string; finishedAt: string; exitCode: number };
 type Phase = "check" | "build" | "accept";
 type Mode = "new" | "answer" | "change-request" | "retry" | "rework";
 
 const CONFIG_PATH = process.env.FACTORY_CONFIG ?? "/etc/software-factory/config.json";
-const MARK = "<!-- software-factory:";
 // Status eines Issues (Label factory:<status>) und die Spalte dazu auf dem Board
 const STATUS: Record<string, { name: string; color: string; description: string }> = {
   new: { name: "Neu", color: "GRAY", description: "Angelegt, die Factory hat es noch nicht geprüft" },
@@ -73,7 +76,7 @@ function log(event: string, data: Record<string, unknown> = {}) {
 export function loadConfig(path = CONFIG_PATH): Config {
   const c = JSON.parse(readFileSync(path, "utf8"));
   return {
-    label: "factory", maxParallel: 2, model: "opus", workflow: "starter-kit", pollSeconds: 60,
+    label: "factory", maxParallel: 1, model: "opus", workflow: "starter-kit", pollSeconds: 60,
     jobTimeoutMinutes: 90, image: "software-factory-job:latest", dataDir: "/var/lib/software-factory",
     containerMemory: "3g", maxReworks: 2, ...c,
   };
@@ -96,6 +99,11 @@ async function run(cmd: string[], opts: { input?: string; env?: Record<string, s
   return out;
 }
 const gh = (args: string[], input?: string) => run(["gh", ...args], { input });
+/** Aufgabenquelle (Issues, Status, Kommentare). Alles andere an GitHub (PRs, Branches, Board) läuft weiter direkt über `gh`. */
+let tasks: TaskSource = createTaskSource(undefined, gh);
+export const setTaskSource = (source: TaskSource) => { tasks = source; };
+/** GitHub-Token für die Job-Container: der Bot-Token aus secrets.env (GH_TOKEN), sonst der Login von `gh auth login`. */
+const jobToken = async () => process.env.GH_TOKEN?.trim() || (await gh(["auth", "token"])).trim();
 const docker = (args: string[], env?: Record<string, string>, timeoutMs?: number) => run(["docker", ...args], { env, timeoutMs });
 
 // ---------- Dateien aus Job-Ordnern ----------
@@ -143,7 +151,7 @@ export function redact(text: string): string {
 
 // ---------- Dauerhafter Zustand pro Issue (nur für den Runner) ----------
 
-type IssueState = { lostRetries?: number };
+type IssueState = { lostRetries?: number; /** Mensch, der die Arbeit an dieser Aufgabe zuletzt ausgelöst hat */ trigger?: string };
 const stateFile = (cfg: Config, repo: string, n: number) => join(cfg.dataDir, "state", `${repo.replace("/", "__")}__${n}.json`);
 function getState(cfg: Config, repo: string, n: number): IssueState {
   try { return JSON.parse(readFileSync(stateFile(cfg, repo, n), "utf8")); } catch { return {}; }
@@ -155,26 +163,20 @@ function setState(cfg: Config, repo: string, n: number, s: IssueState) {
 
 // ---------- GitHub ----------
 
-const stageOf = (issue: { labels: { name: string }[] }) =>
-  issue.labels.map((l) => l.name).find((n) => n.startsWith("factory:"))?.slice("factory:".length);
-
-async function setStage(repo: string, issue: Issue, stage: string) {
-  const args = ["issue", "edit", String(issue.number), "-R", repo, "--add-label", `factory:${stage}`];
-  for (const l of issue.labels) if (l.name.startsWith("factory:") && l.name !== `factory:${stage}`) args.push("--remove-label", l.name);
-  await gh(args);
-  issue.labels = issue.labels.filter((l) => !l.name.startsWith("factory:")).concat({ name: `factory:${stage}` });
-}
-
-async function comment(repo: string, n: number, stage: string, text: string) {
-  await gh(["issue", "comment", String(n), "-R", repo, "--body-file", "-"], `${MARK}${stage} -->\n${text}`);
-}
-
 const loginOf = (c: Comment) => c.author?.login ?? "";
 /** Kommentar der Factory selbst: Marker zählen nur, wenn sie vom Login der Factory stammen. */
 export const isFactoryComment = (c: Comment) => !!FACTORY_LOGIN && loginOf(c) === FACTORY_LOGIN && c.body.includes(MARK);
 /** Darf diese Person der Factory antworten oder Änderungen wünschen? */
 export const isTrusted = (cfg: Config, login: string) =>
   !!login && (login === FACTORY_LOGIN || (cfg.allowedUsers ?? []).some((u) => u.toLowerCase() === login.toLowerCase()));
+
+/**
+ * Darf ein Kommentar dieser Person einen Lauf auslösen (Antwort, Änderungswunsch, neuer Versuch)?
+ * Mit eigenem Bot-Account (botLogin) zählt der Bot selbst nicht: Sein Token steckt in jedem Job-Container,
+ * ein Agent könnte sich sonst seine Rückfrage selbst beantworten.
+ */
+export const canAnswer = (cfg: Config, login: string) =>
+  isTrusted(cfg, login) && !(cfg.botLogin && login.toLowerCase() === cfg.botLogin.toLowerCase());
 
 /** Letzter Kommentar der Factory: Status und Phase aus dem Marker. */
 export function lastFactoryMarker(issue: Issue): { status: string; phase?: Phase } | null {
@@ -200,7 +202,7 @@ export function reworksSinceApproval(issue: Issue): number {
 export function humanCommentsSinceFactory(cfg: Config, issue: Issue): Comment[] {
   let last = -1;
   issue.comments.forEach((c, i) => { if (isFactoryComment(c)) last = i; });
-  return issue.comments.slice(last + 1).filter((c) => !c.body.includes(MARK) && isTrusted(cfg, loginOf(c)));
+  return issue.comments.slice(last + 1).filter((c) => !c.body.includes(MARK) && canAnswer(cfg, loginOf(c)));
 }
 
 async function findPr(repo: string, n: number, state: "open" | "merged" | "all") {
@@ -290,6 +292,7 @@ async function listContainers(): Promise<Container[]> {
       name, repo: info.Config.Labels["sf.repo"], issue: Number(info.Config.Labels["sf.issue"]),
       phase: (info.Config.Labels["sf.phase"] ?? "build") as Phase,
       mode: info.Config.Labels["sf.mode"] ?? "new",
+      trigger: info.Config.Labels["sf.trigger"] ?? "",
       finishedAt: info.State.FinishedAt,
       running: info.State.Running, startedAt: info.State.StartedAt, exitCode: info.State.ExitCode,
     });
@@ -348,7 +351,24 @@ async function imageFor(cfg: Config, repo: string): Promise<string> {
   return tag;
 }
 
-async function launch(cfg: Config, repo: string, issue: Issue, phase: Phase, mode: Mode, prUrl?: string, extra?: string) {
+/**
+ * Wer hat diesen Lauf ausgelöst? Antwort, Änderungswunsch oder neuer Versuch nach einem Kommentar: wer zuletzt kommentiert hat.
+ * Rückgabe aus der Abnahme und automatischer Neustart eines verlorenen Laufs: die Factory selbst.
+ * Sonst (erste Prüfung, Bau nach der Freigabe, Abnahme): `previous`, der Mensch, der die Arbeit an der Aufgabe
+ * zuletzt angestoßen hat. Gibt es den noch nicht, wer die Aufgabe angelegt hat.
+ */
+export function triggerOf(cfg: Config, issue: Issue, mode: Mode, opts: { lost?: boolean; previous?: string } = {}): string {
+  if (mode === "rework" || opts.lost) return "factory";
+  const answers = humanCommentsSinceFactory(cfg, issue);
+  const login = mode !== "new" && answers.length > 0 ? loginOf(answers[answers.length - 1]) : opts.previous || issue.author?.login;
+  // Landet als Docker-Label am Container: nur unkritische Zeichen
+  return (login ?? "").replace(/[^A-Za-z0-9_.\[\]-]/g, "").slice(0, 60) || "unbekannt";
+}
+
+async function launch(cfg: Config, repo: string, issue: Issue, phase: Phase, mode: Mode, prUrl?: string, extra?: string, lost = false) {
+  const state = getState(cfg, repo, issue.number);
+  const trigger = triggerOf(cfg, issue, mode, { lost, previous: state.trigger });
+  if (trigger !== "factory" && trigger !== state.trigger) setState(cfg, repo, issue.number, { ...state, trigger });
   const name = containerName(repo, issue.number);
   const dir = jobDir(cfg, repo, issue.number);
   mkdirSync(dir, { recursive: true });
@@ -357,7 +377,7 @@ async function launch(cfg: Config, repo: string, issue: Issue, phase: Phase, mod
   writeJobFile(join(dir, "prompt.md"), buildPrompt(cfg, repo, issue, phase, mode, prUrl, extra));
 
   if (phase === "check" && !issue.comments.some((c) => isFactoryComment(c) && c.body.includes(`${MARK}claimed`))) {
-    await comment(repo, issue.number, "claimed",
+    await tasks.postComment(repo, issue.number, "claimed",
       `🏭 Die Factory hat das Issue übernommen und prüft es jetzt. Den Fortschritt siehst du am Status (Label bzw. Board).`);
   }
   const status = phase === "check" ? "checking" : phase === "build" ? "working" : "accepting";
@@ -366,15 +386,16 @@ async function launch(cfg: Config, repo: string, issue: Issue, phase: Phase, mod
   mkdirSync(scen, { recursive: true });
   chownSync(scen, CONTAINER_UID, CONTAINER_UID);
   const scenarioMount = phase === "check" ? ["-v", `${scen}:/scenarios`] : phase === "accept" ? ["-v", `${scen}:/scenarios:ro`] : [];
-  await setStage(repo, issue, status);
+  await tasks.setStage(repo, issue, status);
   await syncBoard(cfg, issue.url, status);
 
-  const ghToken = (await gh(["auth", "token"])).trim();
+  const ghToken = await jobToken();
   const authVar = process.env.CLAUDE_CODE_OAUTH_TOKEN ? "CLAUDE_CODE_OAUTH_TOKEN" : "ANTHROPIC_API_KEY";
   await docker(["rm", "-f", name]).catch(() => {});
   await docker([
     "run", "-d", "--name", name,
     "--label", "software-factory=1", "--label", `sf.repo=${repo}`, "--label", `sf.issue=${issue.number}`, "--label", `sf.phase=${phase}`, "--label", `sf.mode=${mode}`,
+    "--label", `sf.trigger=${trigger}`,
     ...agentLimits(cfg),
     "-e", `REPO=${repo}`, "-e", `ISSUE=${issue.number}`, "-e", `BRANCH=factory/${issue.number}`,
     "-e", `MODEL=${cfg.model}`, "-e", `WORKFLOW=${cfg.workflow}`, "-e", `PHASE=${phase}`,
@@ -437,7 +458,7 @@ async function finish(cfg: Config, c: Container, reason?: string) {
     mkdirSync(runsDir, { recursive: true });
     writeFileSync(join(runsDir, `${new Date().toISOString().replace(/[:.]/g, "-")}__${c.repo.replace("/", "__")}__${c.issue}__${c.phase}.json`), JSON.stringify({
       repo: c.repo, issue: c.issue, phase: c.phase, mode: c.mode, exitCode: c.exitCode,
-      status: metricStatus, problem, reported: status,
+      trigger: c.trigger || null, status: metricStatus, problem, reported: status,
       result: typeof result.result === "string" ? redact(result.result.slice(0, 4000)) : null,
       turns: result.num_turns ?? null, costUsd: result.total_cost_usd ?? null, errTail,
     }, null, 2));
@@ -445,21 +466,24 @@ async function finish(cfg: Config, c: Container, reason?: string) {
   // Dauerhaft festhalten, auch nach dem Aufräumen: Grundlage für factory-stats
   const seconds = Math.max(0, Math.round((Date.parse(c.finishedAt) - Date.parse(c.startedAt)) / 1000));
   appendFileSync(join(cfg.dataDir, "metrics.jsonl"), JSON.stringify({
-    t: new Date().toISOString(), repo: c.repo, issue: c.issue, phase: c.phase, mode: c.mode,
+    t: new Date().toISOString(), source: tasks.kind, repo: c.repo, issue: c.issue, phase: c.phase, mode: c.mode,
+    trigger: c.trigger || null,
     status: metricStatus, exitCode: c.exitCode, seconds: Number.isFinite(seconds) ? seconds : null,
     turns: result.num_turns ?? null, costUsd: result.total_cost_usd ?? null, model: cfg.model,
   }) + "\n");
 
   if (ended) {
-    setState(cfg, c.repo, c.issue, {});
+    const { trigger } = getState(cfg, c.repo, c.issue);
+    setState(cfg, c.repo, c.issue, trigger ? { trigger } : {}); // Zähler für verlorene Läufe zurücksetzen, Auslöser behalten
+    if (status.pr) await tasks.linkPR(c.repo, c.issue, status.pr).catch((e) => log("link:error", { repo: c.repo, issue: c.issue, error: String(e) }));
   } else {
     let detail = typeof result.result === "string" ? result.result.slice(-1500) : "";
     if (!detail) detail = errTail.slice(-800);
     detail = redact(detail).replace(/```/g, "'''").trim();
-    const issue = JSON.parse(await gh(["issue", "view", String(c.issue), "-R", c.repo, "--json", "number,title,body,url,labels,comments"]));
-    await setStage(c.repo, issue, "failed");
+    const issue = await tasks.getTask(c.repo, c.issue);
+    await tasks.setStage(c.repo, issue, "failed");
     await syncBoard(cfg, issue.url, "failed");
-    await comment(c.repo, c.issue, `failed:${c.phase}`,
+    await tasks.postComment(c.repo, c.issue, `failed:${c.phase}`,
       `### ⚠️ Der Lauf wurde ohne gültiges Ergebnis beendet\n\n**Grund:** ${problem}\n\n` +
       (detail ? "Letzte Ausgabe:\n```\n" + detail + "\n```\n\n" : "") +
       `_Schreib einen Kommentar mit einem Hinweis, dann versucht die Factory es erneut._`);
@@ -559,7 +583,7 @@ async function syncPreviews(cfg: Config, repo: string, issues: Issue[]) {
     rmSync(src, { recursive: true, force: true });
     mkdirSync(src, { recursive: true });
     chownSync(src, CONTAINER_UID, CONTAINER_UID);
-    const ghToken = (await gh(["auth", "token"])).trim();
+    const ghToken = await jobToken();
     await docker(["run", "--rm", "-e", `REPO=${repo}`, "-e", `BRANCH=factory/${issueNr}`, "-e", "GH_TOKEN",
       "-v", `${src}:/src`, "--entrypoint", "bash", image, "-c",
       `gh auth setup-git >/dev/null && gh repo clone "$REPO" /src/app -- --quiet --depth 1 --branch "$BRANCH"`], { GH_TOKEN: ghToken });
@@ -628,7 +652,7 @@ async function maybeImprove(cfg: Config, freeSlots: number) {
   mkdirSync(work, { recursive: true }); mkdirSync(runs, { recursive: true });
   if (!existsSync(metrics)) writeFileSync(metrics, "");
   chownSync(work, CONTAINER_UID, CONTAINER_UID);
-  const ghToken = (await gh(["auth", "token"])).trim();
+  const ghToken = await jobToken();
   const authVar = process.env.CLAUDE_CODE_OAUTH_TOKEN ? "CLAUDE_CODE_OAUTH_TOKEN" : "ANTHROPIC_API_KEY";
   await docker(["run", "-d", "--name", "sf-improve", "--label", "sf.improve=1",
     ...agentLimits(cfg),
@@ -644,18 +668,21 @@ async function maybeImprove(cfg: Config, freeSlots: number) {
 async function lostJob(cfg: Config, repo: string, issue: Issue): Promise<boolean> {
   const s = getState(cfg, repo, issue.number);
   if ((s.lostRetries ?? 0) < 1) { setState(cfg, repo, issue.number, { ...s, lostRetries: (s.lostRetries ?? 0) + 1 }); return true; }
-  await setStage(repo, issue, "failed");
+  await tasks.setStage(repo, issue, "failed");
   await syncBoard(cfg, issue.url, "failed");
-  await comment(repo, issue.number, `failed:${lastFactoryMarker(issue)?.phase ?? "build"}`,
+  await tasks.postComment(repo, issue.number, `failed:${lastFactoryMarker(issue)?.phase ?? "build"}`,
     `### ⚠️ Der Lauf ist wiederholt verloren gegangen\n\nDie Factory startet ihn nicht noch einmal automatisch, damit keine Endlosschleife entsteht.\n\n_Schreib einen Kommentar, dann versucht sie es erneut._`);
   setState(cfg, repo, issue.number, {});
   return false;
 }
 
+const skippedOwnTasks = new Set<string>();
+/** Hat der Bot-Account diese Aufgabe selbst angelegt? Ohne eigenen Bot-Account (botLogin leer) nie. */
+export const isOwnTask = (cfg: Config, issue: Issue) =>
+  !!cfg.botLogin && (issue.author?.login ?? "").toLowerCase() === cfg.botLogin.toLowerCase();
+
 async function tickRepo(cfg: Config, repo: string, containers: Container[], slots: { free: number }) {
-  const issues: Issue[] = JSON.parse(await gh(["issue", "list", "-R", repo, "--label", cfg.label, "--state", "open",
-    "--json", "number,title,body,url,labels,comments", "--limit", "100"]));
-  issues.sort((a, b) => a.number - b.number); // älteste zuerst
+  const issues = await tasks.listNewTasks(repo, cfg.label); // älteste zuerst
   const openNumbers = new Set(issues.map((i) => i.number));
 
   // Label entfernt oder Issue geschlossen → laufenden Job stoppen und als beendet erfassen
@@ -669,15 +696,14 @@ async function tickRepo(cfg: Config, repo: string, containers: Container[], slot
   // Alte Labels aus der ersten Version umstellen
   for (const issue of issues) {
     const legacy = LEGACY[stageOf(issue) ?? ""];
-    if (legacy) await setStage(repo, issue, legacy);
+    if (legacy) await tasks.setStage(repo, issue, legacy);
   }
 
   // Review abgeschlossen: PR gemergt → Fertig
-  const closed: Issue[] = JSON.parse(await gh(["issue", "list", "-R", repo, "--label", "factory:review", "--state", "closed",
-    "--json", "number,title,body,url,labels,comments", "--limit", "20"]));
+  const closed = await tasks.listClosedInReview(repo);
   for (const issue of [...closed, ...issues.filter((i) => stageOf(i) === "review")]) {
     if (await findPr(repo, issue.number, "merged")) {
-      await setStage(repo, issue, "done");
+      await tasks.setStage(repo, issue, "done");
       await syncBoard(cfg, issue.url, "done");
       rmSync(jobDir(cfg, repo, issue.number), { recursive: true, force: true });
       rmSync(scenarioDir(cfg, repo, issue.number), { recursive: true, force: true });
@@ -695,7 +721,7 @@ async function tickRepo(cfg: Config, repo: string, containers: Container[], slot
       if (status) await syncBoard(cfg, issue.url, status, step);
       continue;
     }
-    if (!status) { await setStage(repo, issue, "new"); }
+    if (!status) { await tasks.setStage(repo, issue, "new"); }
     const current = stageOf(issue)!;
     await syncBoard(cfg, issue.url, current);
     if (current === "done") continue;
@@ -707,7 +733,15 @@ async function tickRepo(cfg: Config, repo: string, containers: Container[], slot
     let lost = false;
     const marker = lastFactoryMarker(issue);
     const answered = humanCommentsSinceFactory(cfg, issue).length > 0;
-    if (current === "new") phase = "check";
+    if (current === "new") {
+      // Mit eigenem Bot-Account: Aufgaben, die der Bot selbst angelegt hat, startet die Factory nicht.
+      // Sein Token steckt in jedem Job-Container, ein Agent könnte sich sonst selbst neue Aufträge geben.
+      if (isOwnTask(cfg, issue)) {
+        if (!skippedOwnTasks.has(issue.url)) { skippedOwnTasks.add(issue.url); log("task:skipped", { repo, issue: issue.number, reason: "vom Bot-Account selbst angelegt" }); }
+        continue;
+      }
+      phase = "check";
+    }
     else if (current === "checking") { phase = "check"; mode = "retry"; lost = true; }          // Prüf-Job verloren
     else if (current === "approved") phase = "build";
     else if (current === "working") {
@@ -736,7 +770,7 @@ async function tickRepo(cfg: Config, repo: string, containers: Container[], slot
       await launch(cfg, repo, issue, "accept", mode, prUrl,
         `Abnahme-Runde: ${reworks + 1}${last ? " (letzte Runde: keine Rückgabe mehr. Bestanden → accepted, sonst unresolved)" : ""}`);
     } else {
-      await launch(cfg, repo, issue, phase, mode, prUrl);
+      await launch(cfg, repo, issue, phase, mode, prUrl, undefined, lost);
     }
     slots.free--;
   }
@@ -775,6 +809,18 @@ async function tick(cfg: Config) {
   await maybeImprove(cfg, slots.free).catch((e) => log("improve:error", { error: String(e) }));
 }
 
+/** Prüft beim Start, ob der Runner unter dem vorgesehenen Bot-Account läuft und jemand antworten darf. */
+export function loginProblem(cfg: Config, login: string): string | null {
+  if (!cfg.botLogin) return null;
+  if (login.toLowerCase() !== cfg.botLogin.toLowerCase()) {
+    return `Der Runner ist bei GitHub als "${login}" angemeldet, erwartet wird der Bot-Account "${cfg.botLogin}" (botLogin). Token in secrets.env prüfen.`;
+  }
+  if (!(cfg.allowedUsers ?? []).some((u) => u.toLowerCase() !== login.toLowerCase())) {
+    return `Mit eigenem Bot-Account muss mindestens ein Mensch in allowedUsers stehen. Sonst kann niemand Rückfragen beantworten.`;
+  }
+  return null;
+}
+
 async function main() {
   const once = process.argv.includes("--once");
   let cfg = loadConfig();
@@ -785,18 +831,27 @@ async function main() {
   if (process.env.CLAUDE_CODE_OAUTH_TOKEN && process.env.ANTHROPIC_API_KEY) {
     log("config:warning", { warning: "Beide Login-Arten gesetzt. Es wird nur CLAUDE_CODE_OAUTH_TOKEN an die Jobs gegeben." });
   }
+  tasks = createTaskSource(cfg.taskSource, gh);
   CONTAINER_UID = Number((await docker(["run", "--rm", "--entrypoint", "id", cfg.image, "-u"])).trim());
-  FACTORY_LOGIN = (await gh(["api", "user", "--jq", ".login"])).trim();
+  FACTORY_LOGIN = await tasks.login();
+  const problem = loginProblem(cfg, FACTORY_LOGIN);
+  if (problem) { log("config:error", { error: problem }); process.exit(1); }
+  if (!process.env.GH_TOKEN) {
+    log("config:warning", { warning: "GH_TOKEN fehlt in secrets.env. Die Jobs bekommen den Token aus `gh auth login`, also alle Rechte dieses Logins." });
+  }
   await initBoard(cfg);
   log("runner:started", {
-    login: FACTORY_LOGIN, allowedUsers: cfg.allowedUsers ?? [],
+    login: FACTORY_LOGIN, taskSource: tasks.kind, allowedUsers: cfg.allowedUsers ?? [],
     preview: cfg.preview ? previewLink(cfg, 1).replace(/:4001$/, ":4001…") : "aus",
     containerUid: CONTAINER_UID, repos: cfg.repos, maxParallel: cfg.maxParallel, model: cfg.model, workflow: cfg.workflow,
   });
   while (true) {
     try {
       cfg = loadConfig();
-      await tick(cfg);
+      // Die Config wird laufend neu gelesen: ein nachträglich eingetragenes botLogin muss zum angemeldeten Login passen
+      const problem = loginProblem(cfg, FACTORY_LOGIN);
+      if (problem) log("config:error", { error: problem });
+      else await tick(cfg);
     } catch (e) {
       log("tick:error", { error: String(e) });
     }

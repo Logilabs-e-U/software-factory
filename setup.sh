@@ -80,7 +80,9 @@ systemctl enable software-factory >/dev/null 2>&1
 # Was fehlt noch?
 MISSING=()
 grep -qE '^(CLAUDE_CODE_OAUTH_TOKEN|ANTHROPIC_API_KEY)=.' "$CONF_DIR/secrets.env" || MISSING+=("Claude-Login: Token in $CONF_DIR/secrets.env (siehe Anleitung)")
-gh auth status >/dev/null 2>&1 || MISSING+=("GitHub-Login: gh auth login -s project")
+# GitHub: entweder der Token eines Bot-Accounts in secrets.env (empfohlen) oder ein Login mit gh auth login
+grep -qE '^GH_TOKEN=.' "$CONF_DIR/secrets.env" || gh auth status >/dev/null 2>&1 \
+  || MISSING+=("GitHub-Login: GH_TOKEN eines Bot-Accounts in $CONF_DIR/secrets.env (empfohlen, siehe Anleitung) oder gh auth login -s project")
 jq -e '.repos | map(select(. != "DEIN-GITHUB-NAME/dein-repo")) | length > 0' "$CONF_DIR/config.json" >/dev/null || MISSING+=("Repo anbinden: ./scripts/add-repo.sh besitzer/repo")
 
 if [ ${#MISSING[@]} -eq 0 ]; then

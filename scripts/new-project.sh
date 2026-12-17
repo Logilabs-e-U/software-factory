@@ -7,6 +7,7 @@
 # Einstellungen (Umgebungsvariablen oder ~/.config/software-factory/env):
 #   FACTORY_SERVER    SSH-Ziel deines Servers, z. B. root@203.0.113.10
 #   FACTORY_TEMPLATE  Template-Repo (Standard: AlexPEClub/factory-template)
+#   FACTORY_OWNER     Besitzer des neuen Repos, z. B. eine Organisation (Standard: dein eigener Account)
 #   FACTORY_DIR       Pfad der Factory auf dem Server (Standard: /opt/software-factory)
 set -euo pipefail
 [ -f "$HOME/.config/software-factory/env" ] && . "$HOME/.config/software-factory/env"
@@ -16,7 +17,7 @@ VISIBILITY="--private"; [ "${2:-}" = "--public" ] && VISIBILITY="--public"
 TEMPLATE="${FACTORY_TEMPLATE:-AlexPEClub/factory-template}"
 SERVER="${FACTORY_SERVER:?FACTORY_SERVER fehlt, z. B. export FACTORY_SERVER=root@1.2.3.4}"
 FDIR="${FACTORY_DIR:-/opt/software-factory}"
-OWNER=$(gh api user --jq .login)
+OWNER="${FACTORY_OWNER:-$(gh api user --jq .login)}"
 REPO="$OWNER/$NAME"
 
 echo "▶ Repo $REPO aus $TEMPLATE anlegen"

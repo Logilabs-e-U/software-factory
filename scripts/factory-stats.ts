@@ -5,6 +5,7 @@
 //   factory-stats                 alle Läufe
 //   factory-stats --tage 7        nur die letzten 7 Tage
 //   factory-stats --repo name     nur ein Repo (Teil des Namens reicht)
+//   factory-stats --ausloeser name   nur Läufe, die diese Person ausgelöst hat (GitHub-Login)
 //   factory-stats --seit 2026-11-12 [--bis 2026-11-19]   Zeitraum, z. B. vor/nach einer Playbook-Änderung
 //   factory-stats --json          Rohdaten zusammengefasst als JSON
 
@@ -13,18 +14,22 @@ import { existsSync, readFileSync } from "node:fs";
 type Run = {
   t: string; repo: string; issue: number; phase: "check" | "build" | "accept"; mode?: string;
   status: string; seconds: number | null; turns: number | null; costUsd: number | null; model?: string;
+  /** Wer den Lauf ausgelöst hat (GitHub-Login oder "factory"). Fehlt bei Läufen vor dieser Erweiterung. */
+  trigger?: string | null; source?: string;
 };
 
 const file = process.env.FACTORY_METRICS ?? "/var/lib/software-factory/metrics.jsonl";
 const arg = (name: string) => { const i = process.argv.indexOf(name); return i > 0 ? process.argv[i + 1] : undefined; };
 const days = Number(arg("--tage") ?? 0);
 const repoFilter = arg("--repo");
+const triggerFilter = arg("--ausloeser");
 const since = arg("--seit"), until = arg("--bis");
 
 if (!existsSync(file)) { console.log(`Noch keine Daten (${file} fehlt).`); process.exit(0); }
 let runs: Run[] = readFileSync(file, "utf8").trim().split("\n").filter(Boolean).map((l) => JSON.parse(l));
 if (days > 0) runs = runs.filter((r) => Date.now() - Date.parse(r.t) <= days * 86400000);
 if (repoFilter) runs = runs.filter((r) => r.repo.includes(repoFilter));
+if (triggerFilter) runs = runs.filter((r) => (r.trigger || "unbekannt").toLowerCase() === triggerFilter.toLowerCase());
 if (since) runs = runs.filter((r) => r.t >= since);
 if (until) runs = runs.filter((r) => r.t < until);
 if (runs.length === 0) { console.log("Keine Läufe im gewählten Zeitraum."); process.exit(0); }
@@ -49,6 +54,19 @@ const taskSeconds = finished.map((rs) => sum(rs.map((r) => r.seconds ?? 0)));
 const firstAccept = [...tasks.values()].map((rs) => rs.find((r) => r.phase === "accept")).filter(Boolean) as Run[];
 const firstPass = firstAccept.filter((r) => r.status === "review").length;
 
+// Aufteilung nach Repo und nach Auslöser: Läufe, Aufgaben, reine Laufzeit, Kosten-Gegenwert
+type Group = { name: string; laeufe: number; aufgaben: number; sekunden: number; kostenUsd: number };
+function groupBy(key: (r: Run) => string): Group[] {
+  const groups = new Map<string, Run[]>();
+  for (const r of runs) groups.set(key(r), [...(groups.get(key(r)) ?? []), r]);
+  return [...groups.entries()].map(([name, rs]) => ({
+    name, laeufe: rs.length, aufgaben: new Set(rs.map((r) => `${r.repo}#${r.issue}`)).size,
+    sekunden: sum(rs.map((r) => r.seconds ?? 0)), kostenUsd: sum(rs.map((r) => r.costUsd ?? 0)),
+  })).sort((a, b) => b.kostenUsd - a.kostenUsd || b.sekunden - a.sekunden);
+}
+const perRepo = groupBy((r) => r.repo);
+const perTrigger = groupBy((r) => r.trigger || "unbekannt");
+
 const summary = {
   laeufe: runs.length,
   aufgabenBisReview: finished.length,
@@ -59,12 +77,15 @@ const summary = {
   abnahme: { laeufe: accepts.length, bestanden: accepts.filter((r) => r.status === "review").length, zurueckgegeben: accepts.filter((r) => r.status === "working").length, nichtBestandenMensch: accepts.filter((r) => r.status === "unresolved").length, beimErstenMalBestanden: firstPass, mitAbnahme: firstAccept.length },
   fehlgeschlagen: runs.filter((r) => r.status === "failed").length,
   kostenGegenwertUsd: sum(runs.map((r) => r.costUsd ?? 0)),
+  laufzeitGesamtSek: sum(runs.map((r) => r.seconds ?? 0)),
+  nachRepo: perRepo,
+  nachAusloeser: perTrigger,
 };
 
 if (process.argv.includes("--json")) { console.log(JSON.stringify(summary, null, 2)); process.exit(0); }
 
 const zeitraum = since || until ? `${since ?? "Anfang"} bis ${until ?? "heute"}` : days > 0 ? `letzte ${days} Tage` : "gesamt";
-console.log(`\nSoftware Factory · Auswertung (${zeitraum}${repoFilter ? `, Repo: ${repoFilter}` : ""})\n`);
+console.log(`\nSoftware Factory · Auswertung (${zeitraum}${repoFilter ? `, Repo: ${repoFilter}` : ""}${triggerFilter ? `, Auslöser: ${triggerFilter}` : ""})\n`);
 console.log(`Läufe insgesamt              ${summary.laeufe}`);
 console.log(`Aufgaben bis Review          ${summary.aufgabenBisReview}`);
 console.log(`Laufzeit pro Aufgabe         Median ${min(summary.laufzeitProAufgabeMedianSek)} · Schnitt ${min(summary.laufzeitProAufgabeSchnittSek)}`);
@@ -79,5 +100,12 @@ console.log(`\nAbnahme                      ${accepts.length} Läufe`);
 console.log(`  beim ersten Mal bestanden  ${firstPass} von ${firstAccept.length} (${pct(firstPass, firstAccept.length)})`);
 console.log(`  zurückgegeben              ${summary.abnahme.zurueckgegeben}`);
 console.log(`  nicht bestanden (du entsch.) ${summary.abnahme.nichtBestandenMensch}`);
+const table = (title: string, groups: Group[]) => {
+  const width = Math.max(title.length, ...groups.map((g) => g.name.length)) + 2;
+  console.log(`\n${title.padEnd(width)}${"Läufe".padStart(6)}${"Aufgaben".padStart(10)}${"Laufzeit".padStart(13)}${"Kosten".padStart(11)}`);
+  for (const g of groups) console.log(`${g.name.padEnd(width)}${String(g.laeufe).padStart(6)}${String(g.aufgaben).padStart(10)}${min(g.sekunden).padStart(13)}${usd(g.kostenUsd).padStart(11)}`);
+};
+table("Nach Repo", perRepo);
+table("Nach Auslöser", perTrigger);
 console.log(`\nFehlgeschlagen               ${summary.fehlgeschlagen}`);
 console.log(`Kosten-Gegenwert (API-Preis) ${usd(summary.kostenGegenwertUsd)}  · läuft über dein Abo, zählt gegen dessen Limits\n`);
