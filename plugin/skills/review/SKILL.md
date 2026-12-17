@@ -1,8 +1,8 @@
 ---
 name: review
-description: Zeigt die offenen Pull Requests eines Factory-Projekts so, dass der Nutzer entscheiden kann: was gebaut wurde, Ergebnis der Abnahme, Vorschau, Auffälligkeiten. Führt auf ausdrücklichen Wunsch zusammen oder schickt Änderungswünsche an die Factory. Nutze es bei Fragen wie "welche Pull Requests sind offen" oder "was muss ich prüfen".
+description: Zeigt die offenen Pull Requests eines Factory-Projekts so, dass der Nutzer entscheiden kann, was gebaut wurde, Ergebnis der Abnahme, Vorschau, Auffälligkeiten. Schickt auf Wunsch Änderungswünsche an die Factory oder führt zusammen. Nutze es bei Fragen wie "welche Pull Requests sind offen" oder "was muss ich prüfen".
 argument-hint: "[projekt] [nummer]"
-allowed-tools: Bash(${CLAUDE_PLUGIN_ROOT}/bin/projekte.sh:*), Bash(${CLAUDE_PLUGIN_ROOT}/bin/prs.sh:*), Bash(${CLAUDE_PLUGIN_ROOT}/bin/stand.sh:*)
+allowed-tools: Bash(${CLAUDE_PLUGIN_ROOT}/bin/prs.sh:*), Bash(${CLAUDE_PLUGIN_ROOT}/bin/projekte.sh:*), Bash(${CLAUDE_PLUGIN_ROOT}/bin/stand.sh:*)
 user-invocable: true
 ---
 
@@ -10,13 +10,21 @@ user-invocable: true
 
 Argumente: $ARGUMENTS
 
-## Projekt
-Lies `${CLAUDE_PLUGIN_ROOT}/reference/projekt-wahl.md` (Einstellungen: `${CLAUDE_PLUGIN_ROOT}/factory.json`, Projektliste: `${CLAUDE_PLUGIN_ROOT}/bin/projekte.sh`). Ist ein Projekt genannt oder steht die Session in einem, zeige nur dieses. Ohne beides: alle Projekte der Liste, ohne nachzufragen. Eine Zahl in den Argumenten ist die Nummer eines Pull Requests.
+## Daten (beim Aufruf geholt)
+Ohne Projekt gilt das Projekt der Session, sonst alle Projekte. Eine Zahl in den Argumenten ist die Nummer eines Pull Requests.
+```
+!`${CLAUDE_PLUGIN_ROOT}/bin/prs.sh $ARGUMENTS`
+```
+Je offenem Pull Request: Titel, Link, Umfang, geänderte Dateien, die zugehörige Factory-Aufgabe mit Zustand und die letzte Meldung der Factory (darin stehen Ergebnis der Abnahme und der Link zur Vorschau).
 
-## Daten holen
-Ruf je Projekt genau diesen Befehl auf, ohne Pipe oder Umleitung: `${CLAUDE_PLUGIN_ROOT}/bin/prs.sh <besitzer>/<repo>`
+Sind die Daten da, ohne weiteren Werkzeugaufruf direkt antworten.
 
-Er liefert je offenem Pull Request Titel, Link, Umfang, geänderte Dateien, die zugehörige Factory-Aufgabe mit Zustand und die letzte Meldung der Factory (darin stehen Ergebnis der Abnahme und der Link zur Vorschau).
+Steht dort statt Daten eine Fehlermeldung:
+- `UNBEKANNT` oder `MEHRDEUTIG`: die genannten Projekte zeigen und fragen, welches gemeint ist.
+- `NICHT-LESBAR`: Das Repo hängt nicht an dieser Cloud-Session. Mit dem Werkzeug `add_repo` anhängen (der Nutzer bestätigt das), dann das Skript selbst aufrufen.
+- Eine Meldung zur Berechtigung oder gar keine Ausgabe: das Skript selbst aufrufen, genau so, ohne Pipe oder Umleitung.
+- Zeile `QUELLE: factory.json`: Die Liste kommt aus der festen Liste im Plugin und kann unvollständig sein. In einem Halbsatz erwähnen.
+Skript für den Notfall: `${CLAUDE_PLUGIN_ROOT}/bin/prs.sh [projekt] [nummer]`
 
 ## Ausgabe
 Der Nutzer ist kein Entwickler. Je Pull Request, die wartenden zuerst:

@@ -1,15 +1,20 @@
 #!/usr/bin/env bash
 # Zeigt die offenen Pull Requests eines Projekts mit dem Stand der zugehörigen Factory-Aufgabe. Liest nur.
-#   prs.sh <besitzer>/<repo>
+#   prs.sh [projekt] [nummer]     ohne Projekt: Projekt der Session, sonst alle
 set -uo pipefail
-R="${1:?Aufruf: prs.sh <besitzer>/<repo>}"
-case "$R" in */*) ;; *) echo "Erwartet wird <besitzer>/<repo>, nicht: $R"; exit 2 ;; esac
+. "$(dirname "$0")/_lib.sh"
+# Eine reine Zahl als erstes Wort ist die Nummer eines Pull Requests, kein Projekt.
+case "${1:-}" in ''|*[!0-9]*) WORT="${1:-}" ;; *) WORT="" ;; esac
+ziel_bestimmen "$WORT"
+prs() {
+R="$1"
+echo "##### PROJEKT $R"
 if ! LISTE=$(gh api "repos/$R/pulls?state=open&per_page=100" \
   --jq '.[] | [(.number|tostring), .head.ref, (.draft|tostring), .html_url, .title] | @tsv' 2>&1); then
   echo "NICHT-LESBAR $R: $(echo "$LISTE" | tail -1)"
-  exit 2
+  return 0
 fi
-[ -n "$LISTE" ] || { echo "KEINE-OFFENEN-PULL-REQUESTS $R"; exit 0; }
+[ -n "$LISTE" ] || { echo "KEINE-OFFENEN-PULL-REQUESTS $R"; return 0; }
 while IFS=$'\t' read -r nr branch entwurf url titel; do
   echo "=== PR #$nr $titel"
   echo "link: $url"
@@ -31,3 +36,5 @@ while IFS=$'\t' read -r nr branch entwurf url titel; do
   esac
   echo
 done <<< "$LISTE"
+}
+while IFS= read -r z; do [ -n "$z" ] && prs "$z"; done <<< "$ZIELE"

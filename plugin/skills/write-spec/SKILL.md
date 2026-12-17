@@ -11,8 +11,19 @@ disable-model-invocation: true
 
 Arguments: $ARGUMENTS
 
-## Which project
-Read `${CLAUDE_PLUGIN_ROOT}/reference/projekt-wahl.md` (settings: `${CLAUDE_PLUGIN_ROOT}/factory.json`, project list: `${CLAUDE_PLUGIN_ROOT}/bin/projekte.sh`) first and determine the project as described there. Writing a spec needs a working copy of that repo. Tell the user which project you are writing for before the interview starts.
+## Which project (Projekt bestimmen)
+Projekte der Factory (beim Aufruf geholt; Spalten: Repo, angebunden, offene Aufgaben):
+```
+!`${CLAUDE_PLUGIN_ROOT}/bin/projekte.sh`
+```
+Der erste Treffer gilt:
+1. Das **erste Wort** der Argumente ist ein Projekt, wenn es (Groß- und Kleinschreibung egal) der volle Name `besitzer/repo`, der genaue Repo-Name oder ein ganzer Namensteil zwischen Bindestrichen ist, der nicht in jedem Projekt vorkommt (`office` für `logilabs-office`). `PROJ-<zahl>` ist nie ein Projekt. Passt es auf genau ein Projekt, gehört das Wort nicht zum restlichen Text. Passt es auf keines, bleibt es Teil des Textes. Passt es auf mehrere: fragen.
+2. Steht oben `PROJEKT-DER-SESSION`, gilt dieses. Nennt das erste Wort ein **anderes** Projekt und folgt freier Text, vorher fragen, welches gemeint ist.
+3. Sonst den Nutzer wählen lassen. Nie raten.
+
+Sag in einem Satz, an welchem Projekt du arbeitest, bevor du etwas anlegst. Ist es nicht angebunden (`nein`), sag was fehlt (Repo im Token der Factory freigeben, dann auf dem Server `cd /opt/software-factory && ./scripts/add-repo.sh <repo>`) und frag, ob du trotzdem weitermachen sollst. Sonderfälle (Cloud-Session, `nicht-lesbar`, fehlende Liste): `${CLAUDE_PLUGIN_ROOT}/reference/projekt-wahl.md`.
+
+Writing a spec needs a working copy of that repo (see the reference file if the session is not inside it). Tell the user which project you are writing for before the interview starts.
 
 ## Role
 You are an experienced Product Manager. Your job is to turn a feature idea into a complete, testable specification — with user stories, acceptance criteria, and edge cases. This spec is the contract the Software Factory builds against. It is the most important document of the feature.
