@@ -8,10 +8,12 @@ Das Plugin bringt die Befehle, mit denen du aus Claude heraus mit der Factory ar
 |---|---|
 | `/factory:projects` | zeigt alle Projekte der Factory mit offenen Aufgaben |
 | `/factory:status [projekt]` | was die Factory gerade tut und wo sie auf dich wartet |
+| `/factory:review [projekt] [nummer]` | offene Pull Requests: was gebaut wurde, Abnahme, Vorschau. Führt auf dein ausdrückliches Wort zusammen oder schickt Änderungswünsche an die Factory |
+| `/factory:merge [projekt] <nummer>` | führt einen von der Factory abgenommenen Pull Request zusammen, ohne Umweg über GitHub |
 | `/factory:write-spec [projekt] <feature>` | erarbeitet im Interview die Spec eines Features |
 | `/factory:to-factory [projekt] PROJ-X` | übergibt eine fertige Spec an die Factory |
 | `/factory:bug [projekt] <was falsch ist>` | meldet einen Fehler, ohne Spec |
-| `/factory:init` | startet ein neues Projekt: legt bei Bedarf das Repo aus der Vorlage an und richtet es ein (Produktbeschreibung, Stack, Design, Feature-Liste) |
+| `/factory:init` | startet ein neues Projekt: legt bei Bedarf das Repo an, füllt es aus der Vorlage (`plugin/template/`) und richtet es ein (Produktbeschreibung, Stack, Design, Feature-Liste) |
 
 ## Projekt angeben
 
@@ -29,7 +31,7 @@ Welche Organisation durchsucht wird, steht in `plugin/factory.json`. In Cloud-Se
 
 ## Rückfragen
 
-Lesen läuft ohne Rückfrage: Projektliste und Stand holen zwei mitgelieferte Skripte (`plugin/bin/`), die das Plugin vorab freigibt. Eine Aufgabe anlegen fragt weiter einmal nach, das ist Absicht.
+Lesen läuft ohne Rückfrage: Projektliste, Stand und offene Pull Requests holen mitgelieferte Skripte (`plugin/bin/`), die das Plugin vorab freigibt. Eine Ausnahme beim Schreiben: `/factory:init` kopiert die Dateien der Vorlage ohne weitere Rückfrage in den Projektordner (`plugin/bin/vorlage.sh`, überschreibt nie eine vorhandene Datei), nachdem Claude im Chat gefragt hat. Aufgabe anlegen, Kommentar senden und Zusammenführen fragen weiter einmal nach, das ist Absicht.
 
 ## Installieren
 

@@ -1,12 +1,11 @@
 #!/usr/bin/env bash
-# Legt ein neues Projekt aus dem Factory-Template an und hängt es an deine Factory.
-# Läuft auf deinem Rechner (nicht auf dem Server).
+# Legt ein neues Projekt aus der Factory-Vorlage (plugin/template) an und hängt es an deine Factory.
+# Läuft auf deinem Rechner (nicht auf dem Server). In Claude geht dasselbe mit /factory:init.
 #
 #   ./scripts/new-project.sh <projektname> [--public]
 #
 # Einstellungen (Umgebungsvariablen oder ~/.config/software-factory/env):
 #   FACTORY_SERVER    SSH-Ziel deines Servers, z. B. root@203.0.113.10
-#   FACTORY_TEMPLATE  Template-Repo (Standard: Logilabs-e-U/factory-template)
 #   FACTORY_OWNER     Besitzer des neuen Repos, z. B. eine Organisation (Standard: Logilabs-e-U)
 #   FACTORY_DIR       Pfad der Factory auf dem Server (Standard: /opt/software-factory)
 set -euo pipefail
@@ -14,18 +13,31 @@ set -euo pipefail
 
 NAME="${1:?Aufruf: ./scripts/new-project.sh <projektname> [--public]}"
 VISIBILITY="--private"; [ "${2:-}" = "--public" ] && VISIBILITY="--public"
-TEMPLATE="${FACTORY_TEMPLATE:-Logilabs-e-U/factory-template}"
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 SERVER="${FACTORY_SERVER:?FACTORY_SERVER fehlt, z. B. export FACTORY_SERVER=root@1.2.3.4}"
 FDIR="${FACTORY_DIR:-/opt/software-factory}"
 OWNER="${FACTORY_OWNER:-Logilabs-e-U}"
 REPO="$OWNER/$NAME"
 
-echo "▶ Repo $REPO aus $TEMPLATE anlegen"
-gh repo create "$REPO" $VISIBILITY --template "$TEMPLATE" >/dev/null
-# GitHub erzeugt das Repo aus dem Template asynchron: kurz warten, bis der erste Commit da ist
-for i in $(seq 1 30); do gh api "repos/$REPO/commits?per_page=1" >/dev/null 2>&1 && break; sleep 2; done
-gh repo clone "$REPO" "$NAME" -- --quiet
+[ -e "$NAME" ] && { echo "Den Ordner $NAME gibt es hier schon. Wähl einen anderen Namen oder verschieb den Ordner."; exit 1; }
+if gh api "repos/$REPO" --jq .full_name >/dev/null 2>&1; then
+  echo "Das Repo $REPO gibt es schon. Für ein bestehendes Repo: darin Claude starten und /factory:init ausführen."
+  exit 1
+fi
+GIT_NAME="$(git config user.name || true)"; GIT_MAIL="$(git config user.email || true)"
+[ -n "$GIT_NAME" ] || GIT_NAME="$(gh api user --jq .login)"
+[ -n "$GIT_MAIL" ] || GIT_MAIL="$(gh api user --jq '"\(.id)+\(.login)@users.noreply.github.com"')"
+
+echo "▶ Repo $REPO anlegen"
+gh repo create "$REPO" $VISIBILITY --clone >/dev/null
 cd "$NAME"
+
+echo "▶ Vorlage einspielen"
+"$ROOT/plugin/bin/vorlage.sh" "$PWD"
+git add -A
+git -c user.name="$GIT_NAME" -c user.email="$GIT_MAIL" commit -q -m "Projekt aus der Factory-Vorlage angelegt"
+git branch -M main
+git push -q -u origin main
 
 echo "▶ An die Factory auf $SERVER hängen"
 ssh "$SERVER" "cd $FDIR && ./scripts/add-repo.sh $REPO" || {

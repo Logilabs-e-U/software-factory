@@ -36,6 +36,6 @@ Er liefert je offener Aufgabe Nummer, Titel, Zustand (das Label `factory:<zustan
 Bleibt eine Aufgabe auf `factory:new`, obwohl die Factory sonst nichts bearbeitet, wurde sie vermutlich unter dem Bot-Account der Factory angelegt. Solche Aufgaben startet die Factory nicht. Sag das dem Nutzer.
 
 ## Ausgabe
-Zuerst, was auf den Nutzer wartet: Aufgabe, Projekt, in einem Satz was die Factory will (Frage wörtlich, oder Link zum PR), Link. Danach, was die Factory gerade selbst bearbeitet. Gibt es nichts, sag das in einem Satz.
+Zuerst, was auf den Nutzer wartet: Aufgabe, Projekt, in einem Satz was die Factory will (Frage wörtlich, oder Link zum PR), Link. Danach, was die Factory gerade selbst bearbeitet. Gibt es nichts, sag das in einem Satz. Wartet ein Pull Request, verweise auf `/factory:review <projekt>`.
 
 Nur berichten. Nicht mergen, keine Frage der Factory beantworten und kein Label ändern, außer der Nutzer verlangt es in dieser Unterhaltung ausdrücklich.

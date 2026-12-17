@@ -158,7 +158,7 @@ export FACTORY_SERVER=root@DEINE-SERVER-IP
 
 Das Skript erledigt drei Dinge auf einmal:
 
-1. Es legt auf GitHub ein privates Repo aus der Vorlage an. Mit `--public` am Ende wird es öffentlich.
+1. Es legt auf GitHub ein privates Repo an und füllt es aus der Vorlage (`plugin/template/`). Mit `--public` am Ende wird es öffentlich.
 2. Es klont das Repo in den aktuellen Ordner.
 3. Es bindet das Repo per SSH an deine Factory an, inklusive Labels und Board. Den Link zum Board zeigt es am Ende an.
 
