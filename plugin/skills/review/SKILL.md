@@ -2,7 +2,7 @@
 name: review
 description: Zeigt die offenen Pull Requests eines Factory-Projekts so, dass der Nutzer entscheiden kann, was gebaut wurde, Ergebnis der Abnahme, Vorschau, Auffälligkeiten. Schickt auf Wunsch Änderungswünsche an die Factory oder führt zusammen. Nutze es bei Fragen wie "welche Pull Requests sind offen" oder "was muss ich prüfen".
 argument-hint: "[projekt] [nummer]"
-allowed-tools: Bash(${CLAUDE_PLUGIN_ROOT}/bin/prs.sh:*), Bash(${CLAUDE_PLUGIN_ROOT}/bin/projekte.sh:*), Bash(${CLAUDE_PLUGIN_ROOT}/bin/stand.sh:*)
+allowed-tools: Bash(${CLAUDE_PLUGIN_ROOT}/bin/prs.sh:*), Bash(${CLAUDE_PLUGIN_ROOT}/bin/projekte.sh:*), Bash(${CLAUDE_PLUGIN_ROOT}/bin/stand.sh:*), Bash(${CLAUDE_PLUGIN_ROOT}/bin/merge.sh:*), Bash(${CLAUDE_PLUGIN_ROOT}/bin/kommentar.sh:*)
 user-invocable: true
 ---
 
@@ -44,7 +44,7 @@ Schließe mit den drei Möglichkeiten: zusammenführen (`/factory:merge <projekt
 Nur wenn der Nutzer es in dieser Unterhaltung für genau diesen Pull Request ausdrücklich sagt („führe 4 zusammen“). Ein „passt“ oder „sieht gut aus“ reicht nicht: Dann frag nach.
 
 1. Zustand der Aufgabe muss `factory:review` sein. Sonst nicht zusammenführen, sondern sagen warum.
-2. Zusammenführen: `gh api -X PUT repos/<repo>/pulls/<nr>/merge -f merge_method=merge`
+2. Zusammenführen mit genau diesem einen Aufruf, ohne Pipe oder zweiten Befehl: `${CLAUDE_PLUGIN_ROOT}/bin/merge.sh <besitzer>/<repo> <nummer>`. Meldet das Skript `NICHT-ZUSAMMENGEFUEHRT: <grund>`, den Grund wörtlich weitergeben, nicht mit `gh` umgehen.
 3. Rückmeldung: erledigt, und dass die Factory die Aufgabe innerhalb einer Minute auf „done“ setzt.
 
 Ist die Aufgabe nicht von der Factory (Branch beginnt nicht mit `factory/`), nicht zusammenführen. Nur anzeigen.
@@ -52,7 +52,7 @@ Ist die Aufgabe nicht von der Factory (Branch beginnt nicht mit `factory/`), nic
 ## Änderung verlangen
 Die Factory arbeitet weiter, wenn der Nutzer an der **Aufgabe** antwortet (nicht am Pull Request). Den Wortlaut mit dem Nutzer abstimmen, den Entwurf zeigen, nach seinem Okay senden:
 
-`gh api repos/<repo>/issues/<aufgabe>/comments -F body=@<datei>`
+Den Text mit dem Werkzeug zum Schreiben von Dateien (nicht über die Shell) in eine neue Datei im Scratchpad- oder Temp-Ordner der Session schreiben, dann genau dieser eine Aufruf: `${CLAUDE_PLUGIN_ROOT}/bin/kommentar.sh <besitzer>/<repo> <nummer-der-aufgabe> <datei>`. Das Skript meldet `GESENDET: <link>` oder `FEHLER: …`.
 
 Der Text nennt konkret, was anders sein soll und woran man erkennt, dass es stimmt. Keine Zugangsdaten hineinschreiben.
 

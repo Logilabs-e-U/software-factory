@@ -32,7 +32,7 @@ Welche Organisation durchsucht wird, steht in `plugin/factory.json`. In Cloud-Se
 
 ## Rückfragen
 
-Lesen läuft ohne Rückfrage: Projektliste, Stand und offene Pull Requests holen mitgelieferte Skripte (`plugin/bin/`), die das Plugin vorab freigibt. Eine Ausnahme beim Schreiben: `/factory:init` kopiert die Dateien der Vorlage ohne weitere Rückfrage in den Projektordner (`plugin/bin/vorlage.sh`, überschreibt nie eine vorhandene Datei), nachdem Claude im Chat gefragt hat. Aufgabe anlegen, Kommentar senden und Zusammenführen fragen weiter einmal nach, das ist Absicht.
+Lesen läuft ohne Rückfrage: Projektliste, Stand und offene Pull Requests holen mitgelieferte Skripte (`plugin/bin/`), die das Plugin vorab freigibt. Eine Ausnahme beim Schreiben: `/factory:init` kopiert die Dateien der Vorlage ohne weitere Rückfrage in den Projektordner (`plugin/bin/vorlage.sh`, überschreibt nie eine vorhandene Datei), nachdem Claude im Chat gefragt hat. Auch Aufgabe anlegen, Änderungswunsch senden und Zusammenführen laufen über feste Skripte (`aufgabe.sh`, `kommentar.sh`, `merge.sh`) ohne Rückfrage von Claude Code. Die Sicherung liegt woanders: `/factory:to-factory`, `/factory:bug` und `/factory:merge` startet nur der Nutzer selbst, bei Fehlermeldung und Änderungswunsch zeigt Claude vorher den Entwurf, und die Skripte prüfen selbst (Factory-Projekt, keine doppelte Übergabe, Abnahme bestanden, kein Konflikt). Eine Rückfrage kann noch kommen, wenn Claude die Textdatei schreibt.
 
 ## Installieren
 
