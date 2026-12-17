@@ -11,6 +11,7 @@
   "containerMemory": "3g",
   "allowedUsers": [],
   "botLogin": "",
+  "formerLogins": [],
   "taskSource": "github",
   "preview": {
     "host": "AUTO",

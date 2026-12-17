@@ -57,7 +57,7 @@ if [ -f "$CONF" ] && jq -e '.factoryRepo == "AUTO"' "$CONF" >/dev/null 2>&1; the
   FR=""
   if [ -n "$ORIGIN" ] && [ "${ORIGIN%%/*}" = "$ME" ]; then FR="$ORIGIN"
   # Mit Bot-Account gehört der Fork nicht dem angemeldeten Login: Es zählt, ob der Token dort schreiben darf
-  elif [ -n "$ORIGIN" ] && gh repo view "$ORIGIN" --json viewerPermission --jq .viewerPermission 2>/dev/null | grep -qE '^(WRITE|MAINTAIN|ADMIN)$'; then FR="$ORIGIN"; fi
+  elif [ -n "$ORIGIN" ] && [ "$(gh api "repos/$ORIGIN" --jq .permissions.push 2>/dev/null || true)" = "true" ]; then FR="$ORIGIN"; fi
   TMP=$(mktemp)
   jq --arg r "$FR" '.factoryRepo = $r' "$CONF" > "$TMP" && mv "$TMP" "$CONF"
   if [ -n "$FR" ]; then echo "Verbesserungs-Vorschläge landen in $FR."

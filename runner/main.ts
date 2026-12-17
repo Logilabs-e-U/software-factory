@@ -28,6 +28,13 @@ export type Config = {
   allowedUsers?: string[];
   /** Erwarteter GitHub-Login der Factory (eigener Bot-Account). Läuft der Runner unter einem anderen Login, startet er nicht. */
   botLogin?: string;
+  /**
+   * Logins, unter denen die Factory früher gearbeitet hat (z. B. der eigene Account vor dem Wechsel auf einen Bot-Account).
+   * Ihre Kommentare mit Marker zählen weiter als Kommentare der Factory, damit offene Aufgaben den Wechsel überstehen.
+   */
+  formerLogins?: string[];
+  /** Zeitpunkt der Umstellung (ISO). Kommentare früherer Logins zählen nur bis dahin als Factory-Kommentare. */
+  formerLoginsUntil?: string;
   /** Woher die Aufgaben kommen. Umgesetzt ist bisher nur "github" (Issues). */
   taskSource?: string;
   project?: { owner: string; number: number };
@@ -68,6 +75,15 @@ let CONTAINER_UID = 1001; // Nutzer im Job-Image, wird beim Start aus dem Image 
 /** GitHub-Login, unter dem die Factory kommentiert. Nur Marker dieses Logins zählen als Factory-Zustand. */
 let FACTORY_LOGIN = "";
 export const setFactoryLogin = (login: string) => { FACTORY_LOGIN = login; };
+let FORMER_LOGINS: string[] = [];
+let FORMER_UNTIL = NaN;
+/** Verträgt auch von Hand verbogene Config-Werte (null, String statt Liste). */
+export const setFormerLogins = (logins?: unknown, until?: unknown) => {
+  FORMER_LOGINS = (Array.isArray(logins) ? logins : []).filter((l): l is string => typeof l === "string").map((l) => l.toLowerCase());
+  FORMER_UNTIL = typeof until === "string" ? Date.parse(until) : NaN;
+};
+const isFormerLogin = (c: Comment) =>
+  FORMER_LOGINS.includes(loginOf(c).toLowerCase()) && (Number.isNaN(FORMER_UNTIL) || Date.parse(c.createdAt) <= FORMER_UNTIL);
 
 function log(event: string, data: Record<string, unknown> = {}) {
   console.log(JSON.stringify({ t: new Date().toISOString(), event, ...data }));
@@ -165,7 +181,8 @@ function setState(cfg: Config, repo: string, n: number, s: IssueState) {
 
 const loginOf = (c: Comment) => c.author?.login ?? "";
 /** Kommentar der Factory selbst: Marker zählen nur, wenn sie vom Login der Factory stammen. */
-export const isFactoryComment = (c: Comment) => !!FACTORY_LOGIN && loginOf(c) === FACTORY_LOGIN && c.body.includes(MARK);
+export const isFactoryComment = (c: Comment) =>
+  !!FACTORY_LOGIN && (loginOf(c) === FACTORY_LOGIN || isFormerLogin(c)) && c.body.includes(MARK);
 /** Darf diese Person der Factory antworten oder Änderungen wünschen? */
 export const isTrusted = (cfg: Config, login: string) =>
   !!login && (login === FACTORY_LOGIN || (cfg.allowedUsers ?? []).some((u) => u.toLowerCase() === login.toLowerCase()));
@@ -834,6 +851,7 @@ async function main() {
   tasks = createTaskSource(cfg.taskSource, gh);
   CONTAINER_UID = Number((await docker(["run", "--rm", "--entrypoint", "id", cfg.image, "-u"])).trim());
   FACTORY_LOGIN = await tasks.login();
+  setFormerLogins(cfg.formerLogins, cfg.formerLoginsUntil);
   const problem = loginProblem(cfg, FACTORY_LOGIN);
   if (problem) { log("config:error", { error: problem }); process.exit(1); }
   if (!process.env.GH_TOKEN) {
@@ -841,13 +859,14 @@ async function main() {
   }
   await initBoard(cfg);
   log("runner:started", {
-    login: FACTORY_LOGIN, taskSource: tasks.kind, allowedUsers: cfg.allowedUsers ?? [],
+    login: FACTORY_LOGIN, botLogin: cfg.botLogin || null, formerLogins: cfg.formerLogins ?? [], taskSource: tasks.kind, allowedUsers: cfg.allowedUsers ?? [],
     preview: cfg.preview ? previewLink(cfg, 1).replace(/:4001$/, ":4001…") : "aus",
     containerUid: CONTAINER_UID, repos: cfg.repos, maxParallel: cfg.maxParallel, model: cfg.model, workflow: cfg.workflow,
   });
   while (true) {
     try {
       cfg = loadConfig();
+      setFormerLogins(cfg.formerLogins, cfg.formerLoginsUntil);
       // Die Config wird laufend neu gelesen: ein nachträglich eingetragenes botLogin muss zum angemeldeten Login passen
       const problem = loginProblem(cfg, FACTORY_LOGIN);
       if (problem) log("config:error", { error: problem });

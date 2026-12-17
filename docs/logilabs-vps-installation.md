@@ -1,6 +1,6 @@
 # Installation auf dem Logilabs-VPS
 
-Diese Anleitung ergänzt [hostinger-vps-setup.md](hostinger-vps-setup.md). Die Originalanleitung geht von einem leeren Server aus. Auf dem Logilabs-VPS laufen schon andere Dienste, und die Factory arbeitet hier mit einem eigenen Bot-Account. Wo sich beide Anleitungen widersprechen, gilt diese.
+Diese Anleitung ergänzt [hostinger-vps-setup.md](hostinger-vps-setup.md). Die Originalanleitung geht von einem leeren Server aus. Auf dem Logilabs-VPS laufen schon andere Dienste, und die Factory arbeitet hier mit einem eingeschränkten Token statt mit einem vollen Login. Wo sich beide Anleitungen widersprechen, gilt diese.
 
 Alle Befehle auf dem Server führt Daniel aus oder gibt sie einzeln frei.
 
@@ -27,58 +27,26 @@ Was daraus folgt:
 
 ## 2. Vorarbeit bei GitHub
 
-Macht Daniel im Browser, bevor auf dem Server etwas passiert.
+Die Factory startet unter Daniels eigenem Account mit einem eng zugeschnittenen Token. Ein eigener Bot-Account kommt später dazu, siehe Abschnitt 13. Der Zugriff der Factory hängt am Token, nicht am Account: Was der Token nicht erreicht, erreicht kein Job-Container.
 
-### Bot-Account
+### Token erstellen
 
-1. Neuen GitHub-Account anlegen, z. B. `logilabs-factory`, mit eigener Mail-Adresse und Zwei-Faktor-Anmeldung.
-2. In die Organisation `Logilabs-e-U` als **Mitglied** einladen. Ein Fine-grained Token für Repos der Organisation setzt die Mitgliedschaft voraus.
-3. In der Organisation unter **Settings → Member privileges → Base permissions** „No permission“ wählen. Sonst kann der Bot alle Repos der Organisation lesen. Die Einstellung gilt für alle Mitglieder: Vorher unter **People** prüfen, ob jemand Repos nur über diese Basisberechtigung sieht, und diese Personen einzeln oder per Team eintragen.
-4. Dem Bot auf jedem Factory-Repo die Rolle **Write** geben (Repo → Settings → Collaborators and teams). Nicht Maintain, nicht Admin.
-
-### Token des Bots
-
-Als Bot anmelden, dann **Settings → Developer settings → Fine-grained tokens → Generate new token**:
+Mit dem eigenen Account bei GitHub (im Folgenden `DEIN-LOGIN`): **Settings → Developer settings → Personal access tokens → Fine-grained tokens → Generate new token**:
 
 - Resource owner: `Logilabs-e-U`
 - Repository access: **Only select repositories**, nur die Factory-Repos (zum Start `logilabs-office`)
 - Repository permissions: **Contents** Read and write, **Issues** Read and write, **Pull requests** Read and write, **Metadata** Read-only
-- Alles andere bleibt auf „No access“. Insbesondere **Workflows** und **Administration**: Der Bot soll weder die CI noch den Branch-Schutz ändern können.
+- Alles andere bleibt auf „No access“. Insbesondere **Workflows** und **Administration**: Die Factory soll weder die CI noch Repo-Einstellungen ändern können.
 - Ablaufdatum setzen und im Kalender vormerken. Läuft der Token ab, schlagen alle Läufe fehl.
 
-Verlangt die Organisation eine Freigabe für Fine-grained Tokens, bestätigt Daniel sie unter **Organization settings → Personal access tokens → Pending requests**.
+Nicht den klassischen Token nehmen („Tokens (classic)“): Der gilt für alle Repos, auf die der Account Zugriff hat.
 
-### Branch-Schutz auf `main`
+### Was dieser Start nicht absichert
 
-Für jedes Factory-Repo, mit Daniels eigenem Login (braucht Admin-Rechte auf dem Repo):
+- **`main` ist nicht geschützt.** Die Organisation hat den Plan GitHub Free. Den Branch-Schutz gibt es bei privaten Repos erst ab GitHub Team. Die Factory könnte mit ihrem Token direkt auf `main` pushen und mergen. Dass sie es nicht tut, steht nur in der Anweisung des Agents.
+- **Die Factory kann sich selbst antworten.** Ihr Token gehört demselben Account wie Daniels Kommentare. Ein Agent könnte eine Rückfrage selbst beantworten oder ein neues Issue anlegen. Das kostet Laufzeit.
 
-```bash
-gh api -X PUT repos/Logilabs-e-U/logilabs-office/branches/main/protection --input - <<'JSON'
-{
-  "required_status_checks": null,
-  "enforce_admins": false,
-  "required_pull_request_reviews": {
-    "required_approving_review_count": 1,
-    "dismiss_stale_reviews": true,
-    "require_code_owner_reviews": true,
-    "require_last_push_approval": true
-  },
-  "restrictions": null,
-  "allow_force_pushes": false,
-  "allow_deletions": false
-}
-JSON
-```
-
-Dazu gehört im Repo die Datei `.github/CODEOWNERS` mit einer Zeile (`DANIELS-LOGIN` ersetzen):
-
-```
-* @DANIELS-LOGIN
-```
-
-Damit gilt: Auf `main` kommt nur noch etwas per Pull Request, und es zählt nur Daniels Freigabe. Der Bot kann weder seinen eigenen noch einen fremden Pull Request wirksam freigeben, also auch nicht mergen. Schiebt er nach Daniels Freigabe noch einen Commit nach, verfällt die Freigabe. Ohne die Datei `CODEOWNERS` wirkt `require_code_owner_reviews` nicht. Dann könnte der Bot fremde Pull Requests freigeben, etwa von Dependabot.
-
-Bei privaten Repos gibt es den Branch-Schutz erst ab dem Plan GitHub Team. Lehnt GitHub den Befehl mit einem Hinweis auf den Plan ab, ist das der Grund. Dann entweder die Organisation hochstufen oder das Repo öffentlich machen. Ohne Branch-Schutz steht „nie mergen“ nur in der Anweisung des Agents.
+Beides ist für den Start vertretbar, solange in den Repos und auf der Vorschau keine echten Zugangsdaten und keine echten Belege liegen. Abschnitt 13 schließt die zweite Lücke, Abschnitt 14 die erste.
 
 ## 3. Auf dem Server nachsehen
 
@@ -128,34 +96,31 @@ Zuerst der Claude-Token. Auf dem eigenen Rechner `claude setup-token` ausführen
 stty -echo; printf "Claude-Token einfügen, dann Enter und Strg+D: "; T=$(cat | tr -d '[:space:]'); stty echo; echo; printf 'CLAUDE_CODE_OAUTH_TOKEN=%s\n' "$T" > /etc/software-factory/secrets.env && chmod 600 /etc/software-factory/secrets.env && unset T && echo gespeichert
 ```
 
-Danach der Token des Bots. Dieser Befehl hängt an und überschreibt den Claude-Token nicht:
+Danach der GitHub-Token aus Abschnitt 2. Dieser Befehl hängt an und überschreibt den Claude-Token nicht:
 
 ```bash
-stty -echo; printf "Bot-Token einfügen, dann Enter und Strg+D: "; T=$(cat | tr -d '[:space:]'); stty echo; echo; printf 'GH_TOKEN=%s\n' "$T" >> /etc/software-factory/secrets.env && unset T && cut -d= -f1 /etc/software-factory/secrets.env
+stty -echo; printf "GitHub-Token einfügen, dann Enter und Strg+D: "; T=$(cat | tr -d '[:space:]'); stty echo; echo; printf 'GH_TOKEN=%s\n' "$T" >> /etc/software-factory/secrets.env && unset T && cut -d= -f1 /etc/software-factory/secrets.env
 ```
 
 Die Ausgabe zeigt nur die Namen: `CLAUDE_CODE_OAUTH_TOKEN` und `GH_TOKEN`.
 
-`gh auth login` aus der Originalanleitung entfällt. Der Runner und alle Job-Container arbeiten mit dem Bot-Token. Daniels eigener GitHub-Zugang liegt nicht auf dem Server.
+`gh auth login` aus der Originalanleitung entfällt. Der Runner und alle Job-Container arbeiten nur mit diesem Token. Ein Login mit vollen Rechten liegt nicht auf dem Server.
 
 ## 6. Konfiguration
 
-`DANIELS-LOGIN` durch Daniels GitHub-Login ersetzen:
-
 ```bash
-jq '.maxParallel = 1 | .containerMemory = "3g" | .preview.memory = "1500m" | .preview.max = 1 | .botLogin = "logilabs-factory" | .allowedUsers = ["DANIELS-LOGIN"] | .taskSource = "github" | .factoryRepo = "" | del(.project)' /etc/software-factory/config.json > /tmp/c && mv /tmp/c /etc/software-factory/config.json && chmod 600 /etc/software-factory/config.json
+jq '.maxParallel = 1 | .containerMemory = "3g" | .preview.memory = "1500m" | .preview.max = 1 | .botLogin = "" | .allowedUsers = [] | .formerLogins = [] | .taskSource = "github" | .factoryRepo = "" | del(.project)' /etc/software-factory/config.json > /tmp/c && mv /tmp/c /etc/software-factory/config.json && chmod 600 /etc/software-factory/config.json
 ```
 
 | Feld | Wert | Wirkung |
 |---|---|---|
 | `maxParallel` | `1` | ein Lauf gleichzeitig |
-| `botLogin` | `logilabs-factory` | Der Runner arbeitet nur, wenn er bei GitHub unter diesem Login angemeldet ist. Kommentare des Bots zählen nicht als Antwort, und Issues, die der Bot selbst anlegt, startet die Factory nicht. |
-| `allowedUsers` | Daniels Login | Nur Kommentare dieser Personen zählen als Antwort oder Änderungswunsch. Mit Bot-Account ist mindestens ein Eintrag Pflicht. |
+| `botLogin` | leer | Die Factory läuft unter dem Login, dem der Token gehört. Abschnitt 13 trägt hier später den Bot ein. |
+| `allowedUsers` | leer | Weitere Personen, deren Kommentare als Antwort oder Änderungswunsch zählen. Der Login der Factory selbst zählt ohne Bot-Account immer. |
+| `formerLogins` | leer | Frühere Logins der Factory. Füllt Abschnitt 13 von selbst, zusammen mit `formerLoginsUntil`. |
 | `taskSource` | `github` | Aufgaben kommen aus GitHub Issues. Bisher die einzige Quelle. |
-| `factoryRepo` | leer | Der Verbesserungs-Lauf bleibt aus, bis der Bot-Token auch das Factory-Repo erreicht. |
+| `factoryRepo` | leer | Der Verbesserungs-Lauf bleibt aus, bis der Token auch das Factory-Repo erreicht. |
 | `project` | entfernt | Kein Board. Der Status steht als Label am Issue. |
-
-Was `botLogin` nicht verhindert: Der Agent im Job-Container hat den Bot-Token und darf damit Labels setzen. Er könnte ein Issue aus „Rückfrage“ selbst auf „Freigegeben“ stellen und weiterarbeiten. Das kostet Laufzeit, mehr nicht: Auf `main` kommt er wegen des Branch-Schutzes nicht, und der Token reicht nur für die Factory-Repos. Die harten Grenzen sind also der Branch-Schutz und der Zuschnitt des Tokens, nicht die Labels.
 
 ## 7. Repo anbinden
 
@@ -163,7 +128,7 @@ Was `botLogin` nicht verhindert: Der Agent im Job-Container hat den Bot-Token un
 cd /opt/software-factory && ./scripts/add-repo.sh Logilabs-e-U/logilabs-office --ohne-board
 ```
 
-Das Skript arbeitet mit dem Bot-Token aus `secrets.env`. Es legt die Labels `factory` und `factory:…` im Repo an und trägt das Repo in die Konfiguration ein. Meldet es „kein Zugriff“, fehlt dem Token das Repo oder dem Bot die Rolle Write.
+Das Skript arbeitet mit dem Token aus `secrets.env`. Es legt die Labels `factory` und `factory:…` im Repo an und trägt das Repo in die Konfiguration ein. Meldet es „kein Zugriff“, ist das Repo im Token nicht ausgewählt.
 
 ## 8. Starten und prüfen
 
@@ -171,19 +136,17 @@ Das Skript arbeitet mit dem Bot-Token aus `secrets.env`. Es legt die Labels `fac
 systemctl restart software-factory && journalctl -u software-factory -f --since "1 min ago"
 ```
 
-Erwartet wird eine Zeile `runner:started` mit `"login":"logilabs-factory"`. Mit **Strg+C** endet die Anzeige, der Dienst läuft weiter.
+Erwartet wird eine Zeile `runner:started` mit `"login":"DEIN-LOGIN"`. Mit **Strg+C** endet die Anzeige, der Dienst läuft weiter.
 
 | Meldung | Ursache |
 |---|---|
-| `config:error … erwartet wird der Bot-Account` | Der Token in `secrets.env` gehört nicht dem Bot |
-| `config:error … allowedUsers` | In `allowedUsers` steht kein Mensch |
+| `config:error … erwartet wird der Bot-Account` | Nur mit `botLogin`: Der Token in `secrets.env` gehört nicht dem Bot |
+| `config:error … allowedUsers` | Nur mit `botLogin`: In `allowedUsers` steht kein Mensch |
 | `tick:error` oder Absturz mit `gh api user: …`, keine Zeile `runner:started` | `GH_TOKEN` fehlt in `secrets.env`, ist abgelaufen oder ungültig. Prüfen mit `cut -d= -f1 /etc/software-factory/secrets.env` |
-| `config:warning … GH_TOKEN fehlt` | Nur mit einem zusätzlichen `gh auth login` auf dem Server: Die Jobs laufen dann mit diesem persönlichen Login statt mit dem Bot-Token |
+| `config:warning … GH_TOKEN fehlt` | Nur mit einem zusätzlichen `gh auth login` auf dem Server: Die Jobs laufen dann mit allen Rechten dieses Logins statt mit dem eingeschränkten Token |
 | `repo:error` | Der Token erreicht das Repo nicht |
 
 Erster Test ohne Risiko: im Repo ein Issue „Tippfehler in der README“ mit dem Label `factory` anlegen und den Verlauf am Issue beobachten.
-
-Den Account der Factory nur wechseln, wenn keine Issues in Bearbeitung sind. Die Factory erkennt ihre eigenen Kommentare am Login. Nach einem Wechsel hält sie die alten für Kommentare eines Menschen und startet offene Issues unter Umständen neu.
 
 ## 9. Firewall
 
@@ -199,7 +162,7 @@ Der Link im Pull Request lautet `http://76.13.33.64:4001`, Anmeldung mit Nutzer 
 
 Ohne HTTPS wird dieses Passwort unverschlüsselt übertragen. Für ein internes Werkzeug ohne echte Daten in der Vorschau ist das zum Start vertretbar. Vor echten Daten gehört die Vorschau hinter Traefik auf eine Subdomain mit Zertifikat. Das ist noch nicht umgesetzt.
 
-In Job-Containern und Vorschauen liegen nie Produktiv-Zugangsdaten. Der Job-Container bekommt genau zwei: den Bot-Token und den Claude-Token.
+In Job-Containern und Vorschauen liegen nie Produktiv-Zugangsdaten. Der Job-Container bekommt genau zwei: den GitHub-Token und den Claude-Token.
 
 ## 11. Auswertung
 
@@ -207,7 +170,7 @@ In Job-Containern und Vorschauen liegen nie Produktiv-Zugangsdaten. Der Job-Cont
 factory-stats
 ```
 
-zeigt Läufe, Laufzeit und Kosten-Gegenwert, aufgeteilt nach Repo und nach Auslöser. `factory-stats --ausloeser DANIELS-LOGIN` zeigt nur Läufe einer Person, `factory-stats --repo logilabs-office` nur ein Repo. Der Auslöser ist bei einem neuen Lauf, wer das Issue angelegt hat, bei einer Antwort oder einem Änderungswunsch, wer kommentiert hat, und sonst `factory`.
+zeigt Läufe, Laufzeit und Kosten-Gegenwert, aufgeteilt nach Repo und nach Auslöser. `factory-stats --ausloeser DEIN-LOGIN` zeigt nur Läufe einer Person, `factory-stats --repo logilabs-office` nur ein Repo. Der Auslöser ist bei einem neuen Lauf, wer das Issue angelegt hat, bei einer Antwort oder einem Änderungswunsch, wer kommentiert hat, und sonst `factory`.
 
 Die Kosten sind der Gegenwert zum API-Preis. Mit dem Abo fällt dieser Betrag nicht an, die Läufe zählen aber gegen die Limits des Abos.
 
@@ -225,4 +188,68 @@ for L in software-factory=1 sf.preview=1 sf.improve=1; do docker ps -aq --filter
 rm -rf /opt/software-factory /etc/software-factory /var/lib/software-factory /usr/local/bin/factory-stats /usr/local/bin/factory-improve /usr/local/bin/factory-rollout
 ```
 
-Die anderen Dienste auf dem Server bleiben davon unberührt. Danach bei GitHub den Token des Bots widerrufen.
+Die anderen Dienste auf dem Server bleiben davon unberührt. Danach bei GitHub den Token widerrufen.
+
+## 13. Später: auf einen Bot-Account umstellen
+
+Sinnvoll, sobald eine zweite Person mitarbeitet oder `main` geschützt werden soll. Es bleibt bei einem Account anlegen und einem Befehl.
+
+Bei GitHub:
+
+1. Neuen Account anlegen, z. B. `logilabs-factory`, mit eigener Mail-Adresse und Zwei-Faktor-Anmeldung.
+2. In die Organisation `Logilabs-e-U` als **Mitglied** einladen. Ein Fine-grained Token für Repos der Organisation setzt die Mitgliedschaft voraus.
+3. Unter **Settings → Member privileges → Base permissions** der Organisation „No permission“ wählen. Sonst kann der Bot alle Repos der Organisation lesen. Die Einstellung gilt für alle Mitglieder: Vorher unter **People** prüfen, ob jemand Repos nur über diese Basisberechtigung sieht.
+4. Dem Bot auf jedem Factory-Repo die Rolle **Write** geben (Repo → Settings → Collaborators and teams). Nicht Maintain, nicht Admin.
+5. Als Bot einen Fine-grained Token erstellen, mit denselben Angaben wie in Abschnitt 2.
+6. Verlangt die Organisation eine Freigabe, den Token mit dem eigenen Account freigeben: **Organization settings → Personal access tokens → Pending requests**.
+
+Auf dem Server, sobald kein Lauf mehr arbeitet (`docker ps --filter label=software-factory=1` ist leer):
+
+```bash
+cd /opt/software-factory && ./scripts/use-bot-account.sh logilabs-factory
+```
+
+Das Skript fragt den Token ab und prüft, ob er dem Bot gehört und in jedes angebundene Repo schreiben darf. Erst dann trägt es ihn ein, setzt `botLogin`, nimmt den bisherigen Login in `allowedUsers` und `formerLogins` auf, hält den Zeitpunkt in `formerLoginsUntil` fest und startet den Runner neu. Schlägt eine Prüfung fehl oder arbeitet noch ein Lauf, ändert es nichts.
+
+Ist der alte Token schon abgelaufen, kann das Skript den bisherigen Login nicht selbst lesen. Dann steht er als zweites Argument dabei: `./scripts/use-bot-account.sh logilabs-factory DEIN-LOGIN`.
+
+Was sich danach ändert:
+
+- Kommentare des Bots zählen nicht mehr als Antwort, und Issues, die der Bot selbst anlegt, startet die Factory nicht.
+- Daniels Kommentare zählen weiter, weil sein Login in `allowedUsers` steht.
+- Offene Aufgaben laufen weiter. Die Factory erkennt ihre früheren Kommentare unter Daniels Login über `formerLogins`. Das gilt nur für Kommentare bis zum Zeitpunkt `formerLoginsUntil`: Was Daniel danach schreibt, ist immer ein Kommentar eines Menschen.
+- Der alte Token wird nicht mehr gebraucht: nach dem ersten erfolgreichen Lauf bei GitHub widerrufen und die Sicherung `secrets.env.vor-bot` löschen.
+
+Was `botLogin` nicht verhindert: Der Agent im Job-Container hat den Token des Bots und darf damit Labels setzen. Er könnte ein Issue aus „Rückfrage“ selbst auf „Freigegeben“ stellen und weiterarbeiten. Das kostet Laufzeit, mehr nicht, sobald `main` geschützt ist.
+
+## 14. Später: `main` schützen
+
+Braucht den Plan GitHub Team (bei privaten Repos) und den Bot-Account aus Abschnitt 13. Für jedes Factory-Repo, mit Daniels eigenem Login:
+
+```bash
+gh api -X PUT repos/Logilabs-e-U/logilabs-office/branches/main/protection --input - <<'JSON'
+{
+  "required_status_checks": null,
+  "enforce_admins": false,
+  "required_pull_request_reviews": {
+    "required_approving_review_count": 1,
+    "dismiss_stale_reviews": true,
+    "require_code_owner_reviews": true,
+    "require_last_push_approval": true
+  },
+  "restrictions": null,
+  "allow_force_pushes": false,
+  "allow_deletions": false
+}
+JSON
+```
+
+Dazu gehört im Repo die Datei `.github/CODEOWNERS` mit einer Zeile:
+
+```
+* @DEIN-LOGIN
+```
+
+Damit gilt: Auf `main` kommt nur noch etwas per Pull Request, und es zählt nur Daniels Freigabe. Der Bot kann weder seinen eigenen noch einen fremden Pull Request wirksam freigeben, also auch nicht mergen. Schiebt er nach Daniels Freigabe noch einen Commit nach, verfällt die Freigabe. Ohne die Datei `CODEOWNERS` wirkt `require_code_owner_reviews` nicht.
+
+Ohne Bot-Account hilft der Branch-Schutz nicht: Pull Requests der Factory stammen dann von Daniels eigenem Account, und den eigenen Pull Request kann niemand freigeben.

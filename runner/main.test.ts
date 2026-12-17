@@ -9,7 +9,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
   buildPrompt, caddyConfig, humanCommentsSinceFactory, lastFactoryMarker, readJobFile, redact,
-  canAnswer, isOwnTask, loginProblem, reworksSinceApproval, setFactoryLogin, triggerOf, writeJobFile, type Config,
+  canAnswer, isOwnTask, loginProblem, reworksSinceApproval, setFactoryLogin, setFormerLogins, triggerOf, writeJobFile, type Config,
 } from "./main.ts";
 import { createTaskSource, githubIssues, stageOf } from "./tasks.ts";
 
@@ -124,6 +124,45 @@ test("Aufgaben, die der Bot selbst angelegt hat, startet die Factory nicht", () 
   assert.equal(isOwnTask(bot, { ...issue([]), author: { login: "Logilabs-Factory" } }), true);
   assert.equal(isOwnTask(bot, { ...issue([]), author: { login: "daniel" } }), false);
   assert.equal(isOwnTask(cfg(), { ...issue([]), author: { login: "alex" } }), false);
+});
+
+test("Wechsel auf einen Bot-Account: offene Aufgaben behalten ihren Stand", () => {
+  // Bisher lief die Factory als "daniel", jetzt als "logilabs-factory"
+  setFactoryLogin("logilabs-factory");
+  const bot = cfg({ botLogin: "logilabs-factory", allowedUsers: ["daniel"], formerLogins: ["Daniel"] });
+  const open = issue([
+    c("daniel", "<!-- software-factory:approved:check -->"),
+    c("daniel", "<!-- software-factory:rework:accept -->"),
+    c("daniel", "<!-- software-factory:review:accept -->\nBereit zum Review"),
+  ]);
+  try {
+    // Ohne formerLogins hält die Factory ihre alten Kommentare für fremd
+    assert.equal(lastFactoryMarker(open), null);
+    setFormerLogins(bot.formerLogins);
+    assert.deepEqual(lastFactoryMarker(open), { status: "review", phase: "accept" });
+    assert.equal(humanCommentsSinceFactory(bot, open).length, 0);
+    // Kommentare ohne Marker bleiben Kommentare des Menschen
+    const wish = issue([...open.comments, c("daniel", "Bitte den Button größer")]);
+    assert.equal(humanCommentsSinceFactory(bot, wish).length, 1);
+    // Fremde werden durch formerLogins nicht zur Factory
+    assert.equal(lastFactoryMarker(issue([c("fremd", "<!-- software-factory:approved:check -->")])), null);
+    // Mit Umstellzeitpunkt: Was der frühere Login danach schreibt, ist ein Mensch-Kommentar, auch mit Marker
+    const at = (login: string, body: string, createdAt: string) => ({ ...c(login, body), createdAt });
+    const mixed = issue([
+      at("daniel", "<!-- software-factory:question:build -->", "2026-01-01T10:00:00Z"),
+      at("eva", "Nimm Option A", "2026-01-03T10:00:00Z"),
+      at("daniel", "<!-- software-factory:approved:check -->\nOption B", "2026-01-03T11:00:00Z"),
+    ]);
+    setFormerLogins(["daniel"], "2026-01-02T00:00:00Z");
+    assert.deepEqual(lastFactoryMarker(mixed), { status: "question", phase: "build" });
+    assert.equal(humanCommentsSinceFactory(cfg({ botLogin: "logilabs-factory", allowedUsers: ["daniel", "eva"] }), mixed).length, 1);
+    // Verbogene Config-Werte bringen den Runner nicht zum Absturz
+    setFormerLogins(null); setFormerLogins("daniel");
+    assert.equal(lastFactoryMarker(open), null);
+  } finally {
+    setFormerLogins([]);
+    setFactoryLogin("alex");
+  }
 });
 
 // ---------- Auslöser eines Laufs ----------
