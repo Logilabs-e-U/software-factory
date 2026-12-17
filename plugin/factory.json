@@ -2,5 +2,7 @@
   "organisation": "Logilabs-e-U",
   "projekte": [
     "Logilabs-e-U/logilabs-office"
-  ]
+  ],
+  "server": "root@76.13.33.64",
+  "serverOrdner": "/opt/software-factory"
 }

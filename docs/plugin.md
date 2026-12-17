@@ -13,6 +13,7 @@ Das Plugin bringt die Befehle, mit denen du aus Claude heraus mit der Factory ar
 | `/factory:write-spec [projekt] <feature>` | erarbeitet im Interview die Spec eines Features |
 | `/factory:to-factory [projekt] PROJ-X` | übergibt eine fertige Spec an die Factory |
 | `/factory:bug [projekt] <was falsch ist>` | meldet einen Fehler, ohne Spec |
+| `/factory:server [zeigen \| parallel 2 \| modell … \| aktualisieren]` | Einstellungen der Factory auf dem Server zeigen und ändern. Braucht SSH-Zugang vom eigenen Rechner; in einer Cloud-Session liefert der Befehl die Zeile zum Einfügen auf dem Server |
 | `/factory:init` | startet ein neues Projekt: legt bei Bedarf das Repo an, füllt es aus der Vorlage (`plugin/template/`) und richtet es ein (Produktbeschreibung, Stack, Design, Feature-Liste) |
 
 ## Projekt angeben

@@ -1,0 +1,127 @@
+#!/usr/bin/env bash
+# Zeigt und ändert die Einstellungen der Factory auf dem Server. Läuft auf dem Server, als root.
+# Das Plugin ruft dieses Skript über SSH auf (/factory:server). Zugangsdaten zeigt es nie.
+#
+#   ./scripts/einstellung.sh zeigen
+#   ./scripts/einstellung.sh setzen <name> <wert> [--trotzdem]
+#   ./scripts/einstellung.sh neustart
+#   ./scripts/einstellung.sh aktualisieren
+#
+# Namen: maxParallel (1-4), model (opus|sonnet|haiku|fable), containerMemory (z. B. 3g, 2500m),
+#        jobTimeoutMinutes (10-240), preview.max (0-3), preview.memory (z. B. 1500m)
+set -euo pipefail
+CONF="${FACTORY_CONFIG:-/etc/software-factory/config.json}"
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+fail() { echo "FEHLER: $*" >&2; exit 1; }
+command -v jq >/dev/null || fail "jq fehlt."
+[ -f "$CONF" ] || fail "Konfiguration nicht gefunden: $CONF"
+
+laeufe() { docker ps -q --filter label=software-factory=1 2>/dev/null | wc -l | tr -d ' '; }
+# Größe wie 3g oder 1500m in MB
+mb() { case "$1" in *g) echo $(( ${1%g} * 1024 )) ;; *m) echo "${1%m}" ;; *) echo 0 ;; esac; }
+speicher() { awk '/^MemTotal:/{t=$2} /^MemAvailable:/{a=$2} /^SwapTotal:/{s=$2} END{printf "%d %d %d\n", t/1024, a/1024, s/1024}' "${FACTORY_MEMINFO:-/proc/meminfo}"; }
+
+zeigen() {
+  echo "== Einstellungen"
+  jq -r '"maxParallel: \(.maxParallel // 1)
+model: \(.model // "opus")
+containerMemory: \(.containerMemory // "3g")
+jobTimeoutMinutes: \(.jobTimeoutMinutes // 90)
+preview.max: \(.preview.max // 0)
+preview.memory: \(.preview.memory // "-")
+projekte: \((.repos // []) | join(", "))
+login-der-factory: \(.botLogin // "" | if . == "" then "(eigener Account)" else . end)"' "$CONF"
+  echo "== Server"
+  read -r total frei swap <<< "$(speicher)"
+  echo "speicher: ${total} MB gesamt, ${frei} MB verfügbar, ${swap} MB Auslagerung"
+  echo "laufende-factory-laeufe: $(laeufe)"
+  echo "runner: $(systemctl is-active software-factory 2>/dev/null || echo unbekannt)"
+  echo "stand-der-factory: $(git -C "$ROOT" log -1 --format='%h %s' 2>/dev/null || echo unbekannt)"
+}
+
+neustart() {
+  local n; n="$(laeufe)"
+  if [ "$n" != "0" ]; then
+    echo "NICHT-NEU-GESTARTET: $n Lauf/Läufe arbeiten noch. Die Änderung gilt ab dem nächsten Neustart."
+    echo "Später: ./scripts/einstellung.sh neustart"
+    return 0
+  fi
+  systemctl restart software-factory
+  sleep 3
+  if systemctl is-active --quiet software-factory; then echo "NEU-GESTARTET: Runner läuft."; else fail "Runner läuft nach dem Neustart nicht. Log: journalctl -u software-factory -n 30"; fi
+}
+
+setzen() {
+  local name="${1:-}" wert="${2:-}" trotzdem="${3:-}" filter
+  [ -n "$name" ] && [ -n "$wert" ] || fail "Aufruf: einstellung.sh setzen <name> <wert>"
+  case "$name" in
+    maxParallel)
+      [[ "$wert" =~ ^[1-4]$ ]] || fail "maxParallel muss 1 bis 4 sein."
+      filter='.maxParallel = ($w|tonumber)' ;;
+    model)
+      [[ "$wert" =~ ^(opus|sonnet|haiku|fable)$ ]] || fail "model muss opus, sonnet, haiku oder fable sein."
+      filter='.model = $w' ;;
+    containerMemory)
+      [[ "$wert" =~ ^[0-9]+[mg]$ ]] || fail "containerMemory braucht die Form 3g oder 2500m."
+      [ "$(mb "$wert")" -ge 1024 ] || fail "Unter 1 GB startet kein Lauf zuverlässig."
+      filter='.containerMemory = $w' ;;
+    jobTimeoutMinutes)
+      [[ "$wert" =~ ^[0-9]+$ ]] && [ "$wert" -ge 10 ] && [ "$wert" -le 240 ] || fail "jobTimeoutMinutes muss 10 bis 240 sein."
+      filter='.jobTimeoutMinutes = ($w|tonumber)' ;;
+    preview.max)
+      [[ "$wert" =~ ^[0-3]$ ]] || fail "preview.max muss 0 bis 3 sein."
+      jq -e '.preview' "$CONF" >/dev/null || fail "Die Vorschau ist nicht eingerichtet."
+      filter='.preview.max = ($w|tonumber)' ;;
+    preview.memory)
+      [[ "$wert" =~ ^[0-9]+[mg]$ ]] || fail "preview.memory braucht die Form 1500m oder 2g."
+      jq -e '.preview' "$CONF" >/dev/null || fail "Die Vorschau ist nicht eingerichtet."
+      filter='.preview.memory = $w' ;;
+    *) fail "Unbekannte Einstellung: $name. Erlaubt: maxParallel, model, containerMemory, jobTimeoutMinutes, preview.max, preview.memory" ;;
+  esac
+
+  local tmp; tmp="$(mktemp "$(dirname "$CONF")/.config.XXXXXX")"
+  trap 'rm -f -- "${tmp:?}"' EXIT
+  jq --arg w "$wert" "$filter" "$CONF" > "$tmp"
+
+  # Speicher-Rechnung: alle Läufe plus alle Vorschauen am Limit
+  local bedarf total frei swap
+  bedarf=$(( $(jq -r '.maxParallel // 1' "$tmp") * $(mb "$(jq -r '.containerMemory // "3g"' "$tmp")") + $(jq -r '.preview.max // 0' "$tmp") * $(mb "$(jq -r '.preview.memory // "0m"' "$tmp")") ))
+  read -r total frei swap <<< "$(speicher)"
+  echo "speicher-rechnung: bis zu ${bedarf} MB für die Factory, ${frei} MB verfügbar, ${swap} MB Auslagerung"
+  if [ "$bedarf" -gt $(( frei + swap )) ] && [ "$trotzdem" != "--trotzdem" ]; then
+    fail "Das übersteigt verfügbaren Speicher plus Auslagerung. Nichts geändert. Bewusst trotzdem: --trotzdem anhängen."
+  fi
+  [ "$bedarf" -le "$frei" ] || echo "WARNUNG: Im schlimmsten Fall reicht der verfügbare Speicher nicht, dann wird ausgelagert und es wird langsam."
+
+  local alt neu
+  alt="$(jq -c --arg n "$name" 'getpath($n|split("."))' "$CONF")"
+  neu="$(jq -c --arg n "$name" 'getpath($n|split("."))' "$tmp")"
+  cp -p "$CONF" "$CONF.vorher"
+  chmod --reference="$CONF" "$tmp" 2>/dev/null || chmod 600 "$tmp"
+  chown --reference="$CONF" "$tmp" 2>/dev/null || true
+  mv "$tmp" "$CONF"
+  trap - EXIT
+  echo "GEAENDERT: $name von $alt auf $neu (vorherige Fassung: $CONF.vorher)"
+  neustart
+}
+
+aktualisieren() {
+  local n; n="$(laeufe)"
+  [ "$n" = "0" ] || fail "$n Lauf/Läufe arbeiten noch. Erst aktualisieren, wenn nichts läuft."
+  cd "$ROOT"
+  local vorher; vorher="$(git rev-parse --short HEAD)"
+  git pull --ff-only
+  if [ "$(git rev-parse --short HEAD)" = "$vorher" ]; then echo "AKTUELL: schon auf dem neuesten Stand ($vorher)."; return 0; fi
+  echo "Job-Image neu bauen (dauert ein paar Minuten) ..."
+  docker build -q -t software-factory-job:latest -f image/Dockerfile . >/dev/null
+  echo "AKTUALISIERT: $vorher -> $(git log -1 --format='%h %s')"
+  neustart
+}
+
+case "${1:-}" in
+  zeigen) zeigen ;;
+  setzen) shift; setzen "$@" ;;
+  neustart) neustart ;;
+  aktualisieren) aktualisieren ;;
+  *) fail "Aufruf: einstellung.sh zeigen | setzen <name> <wert> | neustart | aktualisieren" ;;
+esac
