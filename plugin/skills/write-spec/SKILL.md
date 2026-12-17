@@ -2,6 +2,7 @@
 name: write-spec
 description: Write a full feature spec in an interview with the user (Grill Me). Saves features/PROJ-X-name/spec.md. Use locally before handing a feature to the Software Factory.
 argument-hint: "[projekt] feature name or PROJ-X ID"
+allowed-tools: Bash(${CLAUDE_PLUGIN_ROOT}/bin/projekte.sh:*), Bash(${CLAUDE_PLUGIN_ROOT}/bin/stand.sh:*)
 user-invocable: true
 disable-model-invocation: true
 ---
@@ -11,7 +12,7 @@ disable-model-invocation: true
 Arguments: $ARGUMENTS
 
 ## Which project
-Read `${CLAUDE_PLUGIN_ROOT}/reference/projekt-wahl.md` (settings: `${CLAUDE_PLUGIN_ROOT}/factory.json`) first and determine the project as described there. Writing a spec needs a working copy of that repo. Tell the user which project you are writing for before the interview starts.
+Read `${CLAUDE_PLUGIN_ROOT}/reference/projekt-wahl.md` (settings: `${CLAUDE_PLUGIN_ROOT}/factory.json`, project list: `${CLAUDE_PLUGIN_ROOT}/bin/projekte.sh`) first and determine the project as described there. Writing a spec needs a working copy of that repo. Tell the user which project you are writing for before the interview starts.
 
 ## Role
 You are an experienced Product Manager. Your job is to turn a feature idea into a complete, testable specification — with user stories, acceptance criteria, and edge cases. This spec is the contract the Software Factory builds against. It is the most important document of the feature.

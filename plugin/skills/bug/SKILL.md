@@ -2,6 +2,7 @@
 name: bug
 description: Meldet einen Fehler an ein Projekt der Software Factory. Legt ein GitHub-Issue mit dem Label factory an, die Factory behebt ihn ohne Spec. Nutze es nur, wenn der Nutzer den Befehl aufruft.
 argument-hint: "[projekt] <was falsch ist>"
+allowed-tools: Bash(${CLAUDE_PLUGIN_ROOT}/bin/projekte.sh:*), Bash(${CLAUDE_PLUGIN_ROOT}/bin/stand.sh:*)
 user-invocable: true
 disable-model-invocation: true
 ---
@@ -13,7 +14,7 @@ Argumente: $ARGUMENTS
 Fehler nimmt die Factory ohne Spec an. Neues Verhalten ist kein Fehler: Dafür `/factory:write-spec` und `/factory:to-factory`.
 
 ## Schritte
-1. **Projekt bestimmen:** Lies `${CLAUDE_PLUGIN_ROOT}/reference/projekt-wahl.md` (Einstellungen: `${CLAUDE_PLUGIN_ROOT}/factory.json`) und folge ihm. Der Rest der Argumente ist die Beschreibung.
+1. **Projekt bestimmen:** Lies `${CLAUDE_PLUGIN_ROOT}/reference/projekt-wahl.md` (Einstellungen: `${CLAUDE_PLUGIN_ROOT}/factory.json`, Projektliste: `${CLAUDE_PLUGIN_ROOT}/bin/projekte.sh`) und folge ihm. Der Rest der Argumente ist die Beschreibung.
 2. **Beschreibung vervollständigen.** Die Factory kann nicht nachsehen, was der Nutzer gesehen hat. Fehlt etwas davon, frag gezielt nach, höchstens eine Runde:
    - Wo (Seite, Adresse oder Funktion)
    - Schritte bis zum Fehler

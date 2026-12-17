@@ -26,29 +26,15 @@ Projektliste holen und den Nutzer wählen lassen, mit dem Fragewerkzeug (AskUser
 Nenne dem Nutzer immer in einem Satz, an welchem Projekt du arbeitest, bevor du etwas anlegst oder änderst.
 
 ## Projektliste
-Die Organisation steht in `factory.json` unter `organisation`. Die Datei liegt im Plugin-Ordner, einen Ordner über dieser Datei. Der Befehl, der dich hierher geschickt hat, nennt ihren vollen Pfad.
+Nimm dafür das mitgelieferte Skript. Der Befehl, der dich hierher geschickt hat, nennt seinen Pfad (`…/bin/projekte.sh`). Ruf es genau so auf, ohne Pipe, Umleitung oder eigene Schleife drumherum: Nur dann läuft es ohne Rückfrage an den Nutzer.
 
-```bash
-gh api "orgs/<organisation>/repos?per_page=100&sort=pushed" --jq '.[] | select(.archived|not) | .full_name'
-```
+Ausgabe je Zeile: Repo, angebunden (`ja`, `nein`, `nicht-lesbar`), Zahl der offenen Aufgaben.
 
-Ein Repo ist ein Factory-Projekt, wenn dieser Aufruf gelingt:
+- **angebunden `nein`:** Das Projekt ist aufgesetzt, aber die Factory fragt es noch nicht ab. Dem Nutzer sagen, was fehlt (das Repo im Token der Factory freigeben, danach auf dem Server `cd /opt/software-factory && ./scripts/add-repo.sh <besitzer>/<repo>`), und vor dem Anlegen einer Aufgabe fragen, ob sie trotzdem angelegt werden soll. In dem Fall nicht behaupten, die Factory übernehme sie gleich.
+- **Zeile `QUELLE: factory.json`:** Die Session darf die Organisation nicht auflisten (Cloud-Session). Die Liste kommt dann aus `projekte` in `factory.json` und kann unvollständig sein. Sag das dem Nutzer in einem Halbsatz.
+- **`nicht-lesbar`:** Das Repo hängt nicht an dieser Cloud-Session. Wird es gebraucht, mit dem Werkzeug `add_repo` anhängen (der Nutzer bestätigt das) und das Skript noch einmal aufrufen.
 
-```bash
-gh api "repos/<besitzer>/<repo>/contents/.factory/setup.json" --jq .path
-```
-
-Die Vorlage selbst (`vorlage` in `factory.json`) und das Repo der Factory zählen nicht als Projekt.
-
-**Angebunden** ist ein Projekt erst, wenn zusätzlich dieser Aufruf gelingt (das Label legt `scripts/add-repo.sh` auf dem Server an):
-
-```bash
-gh api "repos/<besitzer>/<repo>/labels/factory:new" --jq .name
-```
-
-Sonst ist es aufgesetzt, aber die Factory fragt es noch nicht ab. Dann dem Nutzer sagen, was fehlt (das Repo im Token der Factory freigeben, danach auf dem Server `cd /opt/software-factory && ./scripts/add-repo.sh <besitzer>/<repo>`), und vor dem Anlegen einer Aufgabe fragen, ob sie trotzdem angelegt werden soll. In dem Fall nicht behaupten, die Factory übernehme sie gleich.
-
-**Cloud-Session von Claude Code:** Dort erreicht `gh api` nur Repos, die an der Session hängen, und die Liste der Organisation kann verweigert werden. Dann das Werkzeug `list_repos` nehmen (Filter: Name der Organisation). Hängt das gewählte Repo nicht an der Session, mit `add_repo` anhängen (der Nutzer bestätigt das) und erst danach weitermachen. `gh issue …`, `gh pr …` und `gh repo view` sind dort gesperrt, nur `gh api` geht.
+In einer Cloud-Session sind `gh issue …`, `gh pr …` und `gh repo view` gesperrt, nur `gh api repos/<besitzer>/<repo>/…` geht.
 
 ## Dateien des Projekts lesen und schreiben
 - **Nur lesen** (Spec prüfen, Stand abfragen): über `gh api repos/<repo>/contents/<pfad>?ref=<standard-branch>`. Kein Klon nötig.

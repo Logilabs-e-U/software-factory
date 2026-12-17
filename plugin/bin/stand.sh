@@ -1,0 +1,24 @@
+#!/usr/bin/env bash
+# Zeigt die offenen Factory-Aufgaben eines Projekts. Liest nur.
+#   stand.sh <besitzer>/<repo>
+# Je Aufgabe ein Block: Nummer, Titel, Zustand, Link, Pull Request, letzte Meldung der Factory.
+set -uo pipefail
+R="${1:?Aufruf: stand.sh <besitzer>/<repo>}"
+case "$R" in */*) ;; *) echo "Erwartet wird <besitzer>/<repo>, nicht: $R"; exit 2 ;; esac
+if ! LISTE=$(gh api "repos/$R/issues?labels=factory&state=open&per_page=100" \
+  --jq '.[] | select(.pull_request|not) | [(.number|tostring), ((.labels|map(.name)|map(select(startswith("factory:")))|first) // "keines"), .html_url, .title] | @tsv' 2>&1); then
+  echo "NICHT-LESBAR $R: $(echo "$LISTE" | tail -1)"
+  exit 2
+fi
+[ -n "$LISTE" ] || { echo "KEINE-OFFENEN-AUFGABEN $R"; exit 0; }
+while IFS=$'\t' read -r nr zustand url titel; do
+  echo "=== #$nr $titel"
+  echo "zustand: $zustand"
+  echo "link: $url"
+  pr=$(gh api "repos/$R/pulls?state=open&per_page=100" --jq ".[] | select(.head.ref==\"factory/$nr\") | .html_url" 2>/dev/null | head -1)
+  echo "pull-request: ${pr:-keiner}"
+  echo "letzte-meldung:"
+  gh api "repos/$R/issues/$nr/comments?per_page=100" \
+    --jq '[.[] | select(.body|contains("<!-- software-factory:"))] | last | if . then "\(.created_at)\n\(.body[0:1500])" else "keine" end' 2>/dev/null || echo "nicht lesbar"
+  echo
+done <<< "$LISTE"

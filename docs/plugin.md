@@ -25,7 +25,11 @@ Das erste Wort ist das Projekt. Der Kurzname reicht: `office` für `Logilabs-e-U
 
 Lässt du es weg, gilt das Projekt, in dem die Session gerade steht. Steht sie in keinem, fragt Claude nach und zeigt die Auswahl. `/factory:status` ohne Projekt zeigt alle.
 
-Welche Organisation durchsucht wird, steht in `plugin/factory.json`.
+Welche Organisation durchsucht wird, steht in `plugin/factory.json`. In Cloud-Sessions darf Claude die Organisation nicht auflisten. Dort gilt die Liste `projekte` in derselben Datei: Trag ein neues Projekt dort ein und erhöhe die Version des Plugins.
+
+## Rückfragen
+
+Lesen läuft ohne Rückfrage: Projektliste und Stand holen zwei mitgelieferte Skripte (`plugin/bin/`), die das Plugin vorab freigibt. Eine Aufgabe anlegen fragt weiter einmal nach, das ist Absicht.
 
 ## Installieren
 

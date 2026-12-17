@@ -2,6 +2,7 @@
 name: to-factory
 description: Übergibt eine abgenommene Feature-Spec an die Software Factory, indem ein GitHub-Issue mit dem Label factory angelegt wird, das auf die Spec zeigt. Nach /factory:write-spec, sobald die Spec auf GitHub liegt.
 argument-hint: "[projekt] PROJ-X"
+allowed-tools: Bash(${CLAUDE_PLUGIN_ROOT}/bin/projekte.sh:*), Bash(${CLAUDE_PLUGIN_ROOT}/bin/stand.sh:*)
 user-invocable: true
 disable-model-invocation: true
 ---
@@ -14,7 +15,7 @@ Argumente: $ARGUMENTS
 
 ## Schritte
 
-1. **Projekt bestimmen:** Lies `${CLAUDE_PLUGIN_ROOT}/reference/projekt-wahl.md` (Einstellungen: `${CLAUDE_PLUGIN_ROOT}/factory.json`) und folge ihm. Das Wort der Form `PROJ-<zahl>` ist das Feature. Prüfe, dass das Projekt angebunden ist (Referenz); wenn nicht, sagen, was fehlt, und fragen. Fehlt das Feature, zeig `features/INDEX.md` des Projekts und frag, welches Feature gemeint ist.
+1. **Projekt bestimmen:** Lies `${CLAUDE_PLUGIN_ROOT}/reference/projekt-wahl.md` (Einstellungen: `${CLAUDE_PLUGIN_ROOT}/factory.json`, Projektliste: `${CLAUDE_PLUGIN_ROOT}/bin/projekte.sh`) und folge ihm. Das Wort der Form `PROJ-<zahl>` ist das Feature. Prüfe, dass das Projekt angebunden ist (Referenz); wenn nicht, sagen, was fehlt, und fragen. Fehlt das Feature, zeig `features/INDEX.md` des Projekts und frag, welches Feature gemeint ist.
 
 2. **Spec auf GitHub finden.** Die Factory liest sie vom Standard-Branch, nicht von einem Rechner.
    - Standard-Branch: `gh api repos/<repo> --jq .default_branch`
