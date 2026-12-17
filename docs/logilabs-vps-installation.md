@@ -90,16 +90,16 @@ Am Ende listet es auf, was noch fehlt. Der Dienst startet erst, wenn nichts mehr
 
 ## 5. Zugangsdaten hinterlegen
 
-Zuerst der Claude-Token. Auf dem eigenen Rechner `claude setup-token` ausführen, dann auf dem Server (Token einfügen, **Enter**, dann **Strg+D**):
+Zuerst der Claude-Token. Auf dem eigenen Rechner `claude setup-token` ausführen, dann auf dem Server (Token einfügen, dann **Enter**; die Eingabe bleibt unsichtbar):
 
 ```bash
-stty -echo; printf "Claude-Token einfügen, dann Enter und Strg+D: "; T=$(cat | tr -d '[:space:]'); stty echo; echo; printf 'CLAUDE_CODE_OAUTH_TOKEN=%s\n' "$T" > /etc/software-factory/secrets.env && chmod 600 /etc/software-factory/secrets.env && unset T && echo gespeichert
+read -rsp "Claude-Token einfügen, dann Enter: " T; echo; printf 'CLAUDE_CODE_OAUTH_TOKEN=%s\n' "$(printf %s "$T" | tr -d '[:space:]')" > /etc/software-factory/secrets.env && chmod 600 /etc/software-factory/secrets.env && unset T && echo gespeichert
 ```
 
 Danach der GitHub-Token aus Abschnitt 2. Dieser Befehl hängt an und überschreibt den Claude-Token nicht:
 
 ```bash
-stty -echo; printf "GitHub-Token einfügen, dann Enter und Strg+D: "; T=$(cat | tr -d '[:space:]'); stty echo; echo; printf 'GH_TOKEN=%s\n' "$T" >> /etc/software-factory/secrets.env && unset T && cut -d= -f1 /etc/software-factory/secrets.env
+read -rsp "GitHub-Token einfügen, dann Enter: " T; echo; printf 'GH_TOKEN=%s\n' "$(printf %s "$T" | tr -d '[:space:]')" >> /etc/software-factory/secrets.env && unset T && cut -d= -f1 /etc/software-factory/secrets.env
 ```
 
 Die Ausgabe zeigt nur die Namen: `CLAUDE_CODE_OAUTH_TOKEN` und `GH_TOKEN`.
