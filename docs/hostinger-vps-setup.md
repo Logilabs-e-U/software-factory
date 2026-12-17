@@ -258,7 +258,8 @@ Die Konfiguration liegt in `/etc/software-factory/config.json`. Die wichtigsten 
 | Feld | Standard | Bedeutung |
 |---|---|---|
 | `maxParallel` | `2` | Wie viele Agent-Läufe gleichzeitig laufen (Prüfung, Entwicklung, Abnahme, Verbesserung), über alle Repos zusammen |
-| `model` | `opus` | Modell für alle Agents |
+| `model` | `opus` | Modell für alle Agents. Kurzname (`opus`, `sonnet`, `haiku`, `fable`) = neuestes Modell der Reihe, das Claude Code im Job-Image kennt, oder volle Kennung wie `claude-opus-5-5` |
+| `effort` | leer | Denkstufe für alle Agents: `low`, `medium`, `high`, `xhigh`, `max`. Leer = Vorgabe von Claude Code |
 | `jobTimeoutMinutes` | `90` | Danach wird ein Lauf abgebrochen |
 | `containerMemory` | `3g` | Arbeitsspeicher pro Agent-Container |
 | `preview.max` | `1` | Gleichzeitige Vorschauen |

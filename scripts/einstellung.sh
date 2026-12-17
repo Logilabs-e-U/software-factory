@@ -7,7 +7,7 @@
 #   ./scripts/einstellung.sh neustart
 #   ./scripts/einstellung.sh aktualisieren
 #
-# Namen: maxParallel (1-4), model (opus|sonnet|haiku|fable), containerMemory (z. B. 3g, 2500m),
+# Namen: maxParallel (1-4), model (opus|sonnet|haiku|fable oder volle Kennung wie claude-opus-5-5), effort (low|medium|high|xhigh|max|vorgabe), containerMemory (z. B. 3g, 2500m),
 #        jobTimeoutMinutes (10-240), preview.max (0-3), preview.memory (z. B. 1500m)
 set -euo pipefail
 CONF="${FACTORY_CONFIG:-/etc/software-factory/config.json}"
@@ -25,12 +25,17 @@ zeigen() {
   echo "== Einstellungen"
   jq -r '"maxParallel: \(.maxParallel // 1)
 model: \(.model // "opus")
+effort: \(.effort // "" | if . == "" then "Vorgabe von Claude Code" else . end)
 containerMemory: \(.containerMemory // "3g")
 jobTimeoutMinutes: \(.jobTimeoutMinutes // 90)
 preview.max: \(.preview.max // 0)
 preview.memory: \(.preview.memory // "-")
 projekte: \((.repos // []) | join(", "))
 login-der-factory: \(.botLogin // "" | if . == "" then "(eigener Account)" else . end)"' "$CONF"
+  local m; m="$(jq -r '.dataDir // "/var/lib/software-factory"' "$CONF")/metrics.jsonl"
+  if [ -s "$m" ]; then
+    echo "zuletzt-gelaufen: $(tail -n 1 "$m" | jq -r '"\(.t) \(.phase): " + (if .models then (.models|join(", ")) else "\(.model) (genaue Kennung erst ab dem nächsten Lauf)" end) + (if .effort then ", Denkstufe \(.effort)" else "" end)' 2>/dev/null || echo unbekannt)"
+  fi
   echo "== Server"
   read -r total frei swap <<< "$(speicher)"
   echo "speicher: ${total} MB gesamt, ${frei} MB verfügbar, ${swap} MB Auslagerung"
@@ -59,8 +64,11 @@ setzen() {
       [[ "$wert" =~ ^[1-4]$ ]] || fail "maxParallel muss 1 bis 4 sein."
       filter='.maxParallel = ($w|tonumber)' ;;
     model)
-      [[ "$wert" =~ ^(opus|sonnet|haiku|fable)$ ]] || fail "model muss opus, sonnet, haiku oder fable sein."
+      [[ "$wert" =~ ^(opus|sonnet|haiku|fable|claude-[a-z0-9-]{3,40})$ ]] || fail "model muss opus, sonnet, haiku, fable oder eine volle Kennung wie claude-opus-5-5 sein."
       filter='.model = $w' ;;
+    effort)
+      [[ "$wert" =~ ^(low|medium|high|xhigh|max|vorgabe)$ ]] || fail "effort muss low, medium, high, xhigh, max oder vorgabe sein."
+      if [ "$wert" = vorgabe ]; then filter='del(.effort)'; else filter='.effort = $w'; fi ;;
     containerMemory)
       [[ "$wert" =~ ^[0-9]+[mg]$ ]] || fail "containerMemory braucht die Form 3g oder 2500m."
       [ "$(mb "$wert")" -ge 1024 ] || fail "Unter 1 GB startet kein Lauf zuverlässig."
@@ -76,7 +84,7 @@ setzen() {
       [[ "$wert" =~ ^[0-9]+[mg]$ ]] || fail "preview.memory braucht die Form 1500m oder 2g."
       jq -e '.preview' "$CONF" >/dev/null || fail "Die Vorschau ist nicht eingerichtet."
       filter='.preview.memory = $w' ;;
-    *) fail "Unbekannte Einstellung: $name. Erlaubt: maxParallel, model, containerMemory, jobTimeoutMinutes, preview.max, preview.memory" ;;
+    *) fail "Unbekannte Einstellung: $name. Erlaubt: maxParallel, model, effort, containerMemory, jobTimeoutMinutes, preview.max, preview.memory" ;;
   esac
 
   local tmp; tmp="$(mktemp "$(dirname "$CONF")/.config.XXXXXX")"

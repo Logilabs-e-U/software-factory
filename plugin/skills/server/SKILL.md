@@ -1,7 +1,7 @@
 ---
 name: server
-description: Zeigt und ändert die Einstellungen der Software Factory auf dem Server (gleichzeitige Läufe, Modell, Speicher je Lauf), startet den Runner neu oder aktualisiert die Factory. Nur auf Aufruf durch den Nutzer.
-argument-hint: "[zeigen | parallel <1-4> | modell <name> | speicher <z. B. 3g> | neustart | aktualisieren]"
+description: Zeigt und ändert die Einstellungen der Software Factory auf dem Server (gleichzeitige Läufe, Modell, Denkstufe, Speicher je Lauf), startet den Runner neu oder aktualisiert die Factory. Nur auf Aufruf durch den Nutzer.
+argument-hint: "[zeigen | parallel <1-4> | modell <name> | denkstufe <stufe> | speicher <z. B. 3g> | neustart | aktualisieren]"
 user-invocable: true
 disable-model-invocation: true
 ---
@@ -19,12 +19,15 @@ Server und Ordner stehen in `${CLAUDE_PLUGIN_ROOT}/factory.json` unter `server` 
 |---|---|
 | nichts, `zeigen`, „wie ist es eingestellt“ | `einstellung.sh zeigen` |
 | `parallel 3`, „drei gleichzeitig“ | `einstellung.sh setzen maxParallel 3` |
-| `modell sonnet` | `einstellung.sh setzen model sonnet` |
+| `modell opus` (auch `sonnet`, `haiku`, `fable` oder eine volle Kennung wie `claude-opus-5-5`) | `einstellung.sh setzen model opus` |
+| `denkstufe high` (`low`, `medium`, `high`, `xhigh`, `max`; `vorgabe` nimmt die Einstellung wieder heraus) | `einstellung.sh setzen effort high` |
 | `speicher 2500m` (je Lauf) | `einstellung.sh setzen containerMemory 2500m` |
 | „Zeitlimit 120 Minuten“ | `einstellung.sh setzen jobTimeoutMinutes 120` |
 | „zwei Vorschauen“ | `einstellung.sh setzen preview.max 2` |
 | `neustart` | `einstellung.sh neustart` |
 | `aktualisieren`, „Factory auf den neuesten Stand“ | `einstellung.sh aktualisieren` |
+
+Modell und Denkstufe gelten für alle Läufe (Prüfung, Entwicklung, Abnahme). Ein Kurzname wie `opus` meint immer das neueste Modell dieser Reihe, das Claude Code im Job-Image kennt; welches wirklich lief, zeigt `zeigen` unter `zuletzt-gelaufen`. Höhere Denkstufen brauchen mehr Zeit und mehr vom Kontingent des Claude-Abos: Bei `xhigh` oder `max` das einmal sagen, bevor du es setzt. Eine neue Denkstufe wirkt erst, wenn der Server die Factory-Fassung mit dieser Einstellung hat (`aktualisieren`).
 
 Andere Einstellungen ändert dieser Befehl nicht (Projekte, Zugänge, Login der Factory). Dafür auf `docs/logilabs-vps-installation.md` im Factory-Repo verweisen.
 
@@ -34,7 +37,7 @@ Andere Einstellungen ändert dieser Befehl nicht (Projekte, Zugänge, Login der 
 2. **Geht SSH nicht** (Cloud-Session, kein Schlüssel auf diesem Rechner, Zeitüberschreitung): nichts weiter versuchen, kein Passwort erfragen. Gib dem Nutzer den fertigen Befehl zum Einfügen auf dem Server, in einem eigenen Code-Block:
    `cd <serverOrdner> && ./scripts/einstellung.sh <aufruf>`
    Sag in einem Satz, dass Cloud-Sessions den Server nicht erreichen, und bitte um die Ausgabe. Meldet der Server, dass es das Skript nicht gibt, ist die Factory dort zu alt: zuerst `cd <serverOrdner> && git pull`.
-3. **Nur anzeigen:** Ausgabe in Alltagssprache wiedergeben (gleichzeitige Läufe, Modell, Speicher je Lauf, freier Speicher, laufende Läufe, Stand der Factory). Fertig.
+3. **Nur anzeigen:** Ausgabe in Alltagssprache wiedergeben (gleichzeitige Läufe, Modell und Denkstufe, zuletzt gelaufenes Modell, Speicher je Lauf, freier Speicher, laufende Läufe, Stand der Factory). Fertig.
 4. **Ändern:** Sag in einem Satz, was du von welchem Wert auf welchen änderst, und führe es aus:
    `ssh -o BatchMode=yes <server> <serverOrdner>/scripts/einstellung.sh setzen <name> <wert>`
    Der Aufruf des Befehls mit einem Wert ist der Auftrag. Bei `aktualisieren` und bei unklarer Eingabe vorher fragen.

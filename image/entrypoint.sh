@@ -8,6 +8,8 @@ log() { echo "[factory] $*"; }
 
 : "${REPO:?}" "${ISSUE:?}" "${BRANCH:?}"
 MODEL="${MODEL:-opus}"
+# Denkstufe nur setzen, wenn eine eingestellt ist. Sonst gilt die Vorgabe von Claude Code.
+STUFE=(); [ -n "${EFFORT:-}" ] && STUFE=(--effort "$EFFORT")
 export PHASE="${PHASE:-build}"   # check = prüfen, build = entwickeln, accept = unabhängige Abnahme
 WORKFLOW="${WORKFLOW:-starter-kit}"
 
@@ -50,12 +52,12 @@ if [ "$PHASE" != "check" ] && [ -f .factory/setup.json ]; then
 fi
 
 export FACTORY_DEFAULT_BRANCH="$DEFAULT_BRANCH"
-log "Starte Claude Code ($MODEL, Phase: $PHASE, Workflow: $WORKFLOW) für $REPO#$ISSUE auf $BRANCH"
+log "Starte Claude Code ($MODEL, Denkstufe ${EFFORT:-Vorgabe}, Phase: $PHASE, Workflow: $WORKFLOW) für $REPO#$ISSUE auf $BRANCH"
 set +e
 claude -p "$(cat /work/prompt.md)" \
   --append-system-prompt-file /factory/playbook.md \
   --add-dir "/factory/workflows/$WORKFLOW" \
-  --model "$MODEL" \
+  --model "$MODEL" "${STUFE[@]}" \
   --dangerously-skip-permissions \
   --output-format stream-json --verbose \
   > /work/claude.jsonl 2> /work/claude.err

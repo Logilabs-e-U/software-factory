@@ -16,6 +16,8 @@ export type Config = {
   /** Wie viele Agent-Läufe gleichzeitig, über alle Phasen und Repos (Prüfung, Bau, Abnahme, Verbesserung) */
   maxParallel: number;
   model: string;
+  /** Denkstufe für alle Agents: low, medium, high, xhigh oder max. Leer = Vorgabe von Claude Code für das Modell. */
+  effort?: string;
   workflow: string;
   pollSeconds: number;
   jobTimeoutMinutes: number;
@@ -415,7 +417,7 @@ async function launch(cfg: Config, repo: string, issue: Issue, phase: Phase, mod
     "--label", `sf.trigger=${trigger}`,
     ...agentLimits(cfg),
     "-e", `REPO=${repo}`, "-e", `ISSUE=${issue.number}`, "-e", `BRANCH=factory/${issue.number}`,
-    "-e", `MODEL=${cfg.model}`, "-e", `WORKFLOW=${cfg.workflow}`, "-e", `PHASE=${phase}`,
+    "-e", `MODEL=${cfg.model}`, "-e", `EFFORT=${cfg.effort ?? ""}`, "-e", `WORKFLOW=${cfg.workflow}`, "-e", `PHASE=${phase}`,
     "-e", "GH_TOKEN", "-e", authVar, // Werte kommen aus der Umgebung, nicht aus der Kommandozeile
     "-v", `${dir}:/work`, ...scenarioMount,
     await imageFor(cfg, repo),
@@ -486,7 +488,9 @@ async function finish(cfg: Config, c: Container, reason?: string) {
     t: new Date().toISOString(), source: tasks.kind, repo: c.repo, issue: c.issue, phase: c.phase, mode: c.mode,
     trigger: c.trigger || null,
     status: metricStatus, exitCode: c.exitCode, seconds: Number.isFinite(seconds) ? seconds : null,
-    turns: result.num_turns ?? null, costUsd: result.total_cost_usd ?? null, model: cfg.model,
+    turns: result.num_turns ?? null, costUsd: result.total_cost_usd ?? null, model: cfg.model, effort: cfg.effort ?? null,
+    // Welche Modelle wirklich gelaufen sind (ein Kurzname wie "opus" sagt das nicht)
+    models: result.modelUsage ? Object.keys(result.modelUsage) : null,
   }) + "\n");
 
   if (ended) {
@@ -673,7 +677,7 @@ async function maybeImprove(cfg: Config, freeSlots: number) {
   const authVar = process.env.CLAUDE_CODE_OAUTH_TOKEN ? "CLAUDE_CODE_OAUTH_TOKEN" : "ANTHROPIC_API_KEY";
   await docker(["run", "-d", "--name", "sf-improve", "--label", "sf.improve=1",
     ...agentLimits(cfg),
-    "-e", `REPO=${cfg.factoryRepo}`, "-e", `MODEL=${cfg.model}`, "-e", "GH_TOKEN", "-e", authVar,
+    "-e", `REPO=${cfg.factoryRepo}`, "-e", `MODEL=${cfg.model}`, "-e", `EFFORT=${cfg.effort ?? ""}`, "-e", "GH_TOKEN", "-e", authVar,
     "-v", `${work}:/work`, "-v", `${runs}:/data/runs:ro`, "-v", `${metrics}:/data/metrics.jsonl:ro`,
     "--entrypoint", "/factory/improve.sh", cfg.image], { GH_TOKEN: ghToken });
   log("improve:started", { repo: cfg.factoryRepo });
@@ -861,7 +865,7 @@ async function main() {
   log("runner:started", {
     login: FACTORY_LOGIN, botLogin: cfg.botLogin || null, formerLogins: cfg.formerLogins ?? [], taskSource: tasks.kind, allowedUsers: cfg.allowedUsers ?? [],
     preview: cfg.preview ? previewLink(cfg, 1).replace(/:4001$/, ":4001…") : "aus",
-    containerUid: CONTAINER_UID, repos: cfg.repos, maxParallel: cfg.maxParallel, model: cfg.model, workflow: cfg.workflow,
+    containerUid: CONTAINER_UID, repos: cfg.repos, maxParallel: cfg.maxParallel, model: cfg.model, effort: cfg.effort ?? null, workflow: cfg.workflow,
   });
   while (true) {
     try {
