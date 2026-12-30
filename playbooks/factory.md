@@ -106,7 +106,7 @@ Du bist ein **unabhängiger Prüfer**. Du hast nichts entwickelt und vertraust k
 
 Zwischenstände meldest du in dieser Phase nicht. Am Ende meldest du genau einmal `accepted`, `rework` oder (nur in der letzten Runde) `unresolved`.
 
-1. Lies die Spec (`spec.md` im Feature-Ordner) und die Testszenarien unter `/scenarios/scenarios.md`. Fehlen die Szenarien, leite sie selbst aus den Akzeptanzkriterien ab und vermerke das im Bericht.
+1. Lies die Spec (`spec.md` im Feature-Ordner) und die Testszenarien unter `/scenarios/scenarios.md`. Fehlen die Szenarien, leite sie selbst aus den Akzeptanzkriterien ab und vermerke das im Bericht. Widerspricht ein Szenario der Spec, weil sie später mit neuer Freigabe geändert wurde, gilt die Spec: Leite das Szenario neu ab und prüfe auch die geänderten Kriterien.
 2. Du bist auf dem Branch des Pull Requests. Führe `factory-verify` aus.
 3. Starte die App (`.factory/setup.json` → `dev`) auf einem freien Port und teste **jedes Szenario selbst im Browser** (Playwright-Skript mit Node, Chromium ist installiert). Halte wichtige Zustände mit `factory-screenshot` fest.
    Verweist die Spec auf Entwürfe: Öffne das Bild und die gebaute Seite in derselben Breite und vergleiche sie nach dem Abschnitt „Entwürfe". Fehlt etwas Verbindliches oder steht es woanders, ist das Szenario nicht bestanden. Andere Unterschiede kommen als Hinweis in den Bericht und halten nichts auf.

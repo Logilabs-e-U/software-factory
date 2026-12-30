@@ -272,9 +272,9 @@ async function fileSha(repo: string, path: string, ref: string): Promise<string 
 
 /** Welche Teile des Vertrags (Spec, genannte Entwürfe) unterscheiden sich zwischen Freigabe und `ref`? */
 async function abweichungen(repo: string, spec: string, freigabe: string, ref: string): Promise<string[]> {
-  if (freigabe === ref) return [];
   const [alt, neu] = await Promise.all([fileSha(repo, spec, freigabe), fileSha(repo, spec, ref)]);
   if (!alt) return [`\`${spec}\` gibt es in der freigegebenen Fassung nicht. Wurde der Ordner umbenannt, antworte mit einer Zeile „Spec: features/<ordner>/spec.md“`];
+  if (!neu) return [`\`${spec}\` gibt es nicht mehr. Wurde der Ordner umbenannt, schreib hier eine Zeile „Spec: features/<ordner>/spec.md“`];
   if (alt !== neu) return [spec];
   // Spec gleich, also auch ihre Verweise. decisions.md und flows.md wachsen mit jedem Feature und zählen deshalb nicht.
   const text = Buffer.from(JSON.parse(await gh(["api", `repos/${repo}/git/blobs/${alt}`])).content, "base64").toString("utf8");
@@ -305,8 +305,16 @@ async function freigabeGilt(cfg: Config, repo: string, issue: Issue): Promise<bo
   const head = await branchSha(repo, await defaultBranch(repo));
   if (!head) throw new Error("Standard-Branch nicht gefunden");
   const spec = specPathOf(cfg, issue);
-  const anders = spec ? await abweichungen(repo, spec, freigabe, head)
-    : ["Der Pfad der Spec fehlt oder ist nicht lesbar. Schreib hier eine Zeile „Spec: features/<ordner>/spec.md“"];
+  if (!spec || !(await fileSha(repo, spec, head))) {
+    // Ohne auffindbare Spec gibt es nichts freizugeben, deshalb kein ja/nein
+    await tasks.postComment(repo, issue.number, `question:${branch ? "build" : "check"}`,
+      `### ❓ Die Spec ist nicht auffindbar\n\n${spec ? `\`${spec}\` gibt es auf dem Standard-Branch nicht (mehr).` : "In der Aufgabe fehlt eine lesbare Zeile mit dem Pfad der Spec."}\n\n` +
+      `**Schreib hier als eigene Zeile, wo sie liegt:** \`Spec: features/<ordner>/spec.md\` (Ordner ohne Leerzeichen)\n\n_Bis dahin baut die Factory nichts._`);
+    await tasks.setStage(repo, issue, "question");
+    await syncBoard(cfg, issue.url, "question");
+    return false;
+  }
+  const anders = await abweichungen(repo, spec, freigabe, head);
   const jetzt = getState(cfg, repo, issue.number);
   if (anders.length === 0) {
     if (jetzt.frage) setState(cfg, repo, issue.number, { ...jetzt, frage: undefined }); // Alte Fassung ist wiederhergestellt
@@ -421,7 +429,8 @@ async function listContainers(): Promise<Container[]> {
 export function buildPrompt(cfg: Config, repo: string, issue: Issue, phase: Phase, mode: Mode, prUrl?: string, extra?: string): string {
   const modeText: Record<Mode, string> = {
     new: "Neuer Lauf",
-    answer: "Fortsetzung nach einer Antwort des Menschen (siehe letzte Kommentare)",
+    answer: "Fortsetzung nach einer Antwort des Menschen (siehe letzte Kommentare)" +
+      (prUrl ? `. Es gibt schon einen offenen PR ${prUrl}: auf demselben Branch weiterarbeiten, keinen neuen PR öffnen. Noch nicht umgesetzte Änderungswünsche und Befunde aus früheren Kommentaren gelten weiter.` : ""),
     "change-request": `Änderungswunsch zum offenen PR ${prUrl ?? ""} (siehe letzte Kommentare). Arbeite auf demselben Branch weiter, keinen neuen PR öffnen.`,
     retry: "Erneuter Versuch nach einem Fehler (siehe letzte Kommentare für Hinweise)",
     rework: `Rückgabe aus der Abnahme: Behebe die Befunde aus dem letzten Kommentar „Abnahme nicht bestanden" am offenen PR ${prUrl ?? ""}.`,
@@ -530,8 +539,8 @@ async function checkBuild(repo: string, issue: number, dir: string, prUrl?: stri
   if (!verify || verify.ok !== true || !Array.isArray(verify.results) || verify.results.length === 0) {
     return "Die Pflicht-Checks wurden nicht ausgeführt oder sind nicht grün (`factory-verify`).";
   }
-  let head = "";
-  try { head = (await gh(["api", `repos/${repo}/git/ref/heads/factory/${issue}`, "--jq", ".object.sha"])).trim(); } catch {}
+  // Nur „gibt es nicht" zählt als fehlend. Andere GitHub-Fehler gehen nach oben, dann wird später noch einmal ausgewertet
+  const head = (await branchSha(repo, `factory/${issue}`)) ?? "";
   if (!head) return `Der Branch \`factory/${issue}\` wurde nicht gepusht.`;
   if (verify.sha !== head) return `Die Checks liefen auf \`${String(verify.sha).slice(0, 7)}\`, gepusht ist aber \`${head.slice(0, 7)}\`. Nach dem letzten Commit muss \`factory-verify\` erneut laufen.`;
   if (prUrl) {
@@ -555,6 +564,7 @@ async function checkBuild(repo: string, issue: number, dir: string, prUrl?: stri
 /** Wertet einen beendeten Container aus und räumt ihn weg. `reason` = Grund, warum der Runner ihn beendet hat. */
 const erfasst = new Set<string>();
 const gruende = new Map<string, string>();
+const gemeldet = new Set<string>();
 async function finish(cfg: Config, c: Container, reason?: string) {
   const dir = jobDir(cfg, c.repo, c.issue);
   // Scheitert die Auswertung an GitHub, läuft sie im nächsten Durchlauf noch einmal: mit demselben Grund, aber nur einmal gezählt
@@ -622,12 +632,13 @@ async function finish(cfg: Config, c: Container, reason?: string) {
     if (!detail) detail = errTail.slice(-800);
     detail = redact(detail).replace(/```/g, "'''").trim();
     const issue = await tasks.getTask(c.repo, c.issue);
-    await tasks.setStage(c.repo, issue, "failed");
-    await syncBoard(cfg, issue.url, "failed");
-    await tasks.postComment(c.repo, c.issue, `failed:${c.phase}`,
+    if (!gemeldet.has(lauf)) await tasks.postComment(c.repo, c.issue, `failed:${c.phase}`,
       `### ⚠️ Der Lauf wurde ohne gültiges Ergebnis beendet\n\n**Grund:** ${problem}\n\n` +
       (detail ? "Letzte Ausgabe:\n```\n" + detail + "\n```\n\n" : "") +
       `_Schreib einen Kommentar mit einem Hinweis, dann versucht die Factory es erneut._`);
+    gemeldet.add(lauf);
+    await tasks.setStage(c.repo, issue, "failed");
+    await syncBoard(cfg, issue.url, "failed");
   }
   await docker(["rm", "-f", c.name]).catch(() => {});
 }
@@ -892,7 +903,10 @@ async function tickRepo(cfg: Config, repo: string, containers: Container[], slot
       if (mode === "rework") prUrl = (await findPr(repo, issue.number, "open"))?.url;
     }
     else if (current === "accepting") { phase = "accept"; prUrl = (await findPr(repo, issue.number, "open"))?.url; }
-    else if (answered && current === "question") { phase = (marker?.phase as Phase) ?? "check"; mode = "answer"; }
+    else if (answered && current === "question") {
+      phase = (marker?.phase as Phase) ?? "check"; mode = "answer";
+      if (phase === "build") prUrl = (await findPr(repo, issue.number, "open"))?.url;
+    }
     else if (answered && current === "rejected") { phase = "check"; mode = "answer"; }
     else if (answered && current === "failed") { phase = (marker?.phase as Phase) ?? "build"; mode = "retry"; }
     else if (answered && current === "review") {

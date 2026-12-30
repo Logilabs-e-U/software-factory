@@ -409,7 +409,7 @@ test("Erkennt Zustimmung und den Hinweis auf eine neue Fassung", () => {
 });
 
 /** Ein Durchlauf des Runners gegen ein nachgestelltes GitHub. `geaendert`: Dateien, die sich seit der Freigabe unterscheiden. */
-async function durchlauf(config: Config, o: { stage: string; comments?: any[]; geaendert?: string[]; branch?: boolean; fehler?: boolean; weg?: boolean; ohneKommentar?: boolean; beendet?: boolean; totesRepo?: boolean; kopf?: string; body?: string; dritte?: string; offenerPr?: boolean }) {
+async function durchlauf(config: Config, o: { stage: string; comments?: any[]; geaendert?: string[]; branch?: boolean; fehler?: boolean; weg?: boolean; ohneKommentar?: boolean; beendet?: boolean; totesRepo?: boolean; kopf?: string; body?: string; dritte?: string; offenerPr?: boolean; branchFehler?: boolean; umbenannt?: boolean }) {
   config.repos = o.totesRepo ? ["tot/x", "a/b"] : ["a/b"];
   const aufgabe = { ...issue(o.comments ?? []), body: o.body ?? auftrag, labels: [{ name: "factory" }, { name: `factory:${o.stage}` }], author: { login: "alex" } };
   calls.length = 0;
@@ -425,17 +425,19 @@ async function durchlauf(config: Config, o: { stage: string; comments?: any[]; g
     if (u.startsWith("issue view")) return { ok: JSON.stringify(aufgabe) };
     if (u.startsWith("pr list")) return { ok: o.offenerPr && u.includes("open") ? JSON.stringify([{ number: 1, url: "https://x/pull/1", headRefOid: "c".repeat(40) }]) : "[]" };
     const pfad = u.match(/contents\/(.+)\?ref=(\w+)/);
+    if (pfad && o.umbenannt && pfad[1] === SPEC && pfad[2] !== ALT) return { err: "HTTP 404" };
     if (pfad) return o.fehler ? { err: "HTTP 502" } : o.weg && pfad[2] === ALT ? { err: "HTTP 404" }
       : { ok: (pfad[1] === SPEC ? "specblob" : pfad[1]) + (pfad[2] !== ALT && o.geaendert?.includes(pfad[1]) ? "-neu" : "") + (o.dritte && pfad[2] === o.dritte ? "3" : "") };
     if (o.ohneKommentar && u.startsWith("issue comment")) return { err: "HTTP 502" };
     if (u.includes("git/blobs/")) return { ok: JSON.stringify({ content: Buffer.from(`Bild \`${BILD}\``).toString("base64") }) };
+    if (o.branchFehler && u.includes("heads/factory/")) return { err: "HTTP 502" };
     if (u.includes("heads/factory/")) return o.branch ? { ok: "c".repeat(40) } : { err: "HTTP 404" };
     if (u.includes("git/ref/heads/")) return { ok: o.kopf ?? NEU };
     if (u.includes("repos/a/b --jq")) return { ok: "main" };
     return { ok: "" };
   };
   try { await tick(config); } finally { ghFake = null; }
-  const kommentar = calls.find((x) => x.cmd[1] === "issue" && x.cmd[2] === "comment" && x.stdin.includes("nach der Freigabe geändert"))?.stdin;
+  const kommentar = calls.find((x) => x.cmd[1] === "issue" && x.cmd[2] === "comment" && (x.stdin.includes("nach der Freigabe geändert") || x.stdin.includes("nicht auffindbar")))?.stdin;
   const start = calls.find((x) => x.cmd[0] === "docker" && x.cmd[1] === "run" && x.cmd.includes("software-factory=1"));
   let state: any = {}; try { state = JSON.parse(readFileSync(join(config.dataDir, "state", "a__b__7.json"), "utf8")); } catch {}
   const label = calls.some((x) => x.cmd.join(" ").includes("factory:question"));
@@ -512,6 +514,10 @@ test("GitHub-Fehler beim Auswerten des Baus überspringt die Prüfung nicht", as
   writeFileSync(join(dir, "verify.json"), JSON.stringify({ sha: "c".repeat(40), ok: true, results: [{ name: "lint", exit: 0 }] }));
   writeFileSync(join(dir, "claude.jsonl"), result());
   {
+    for (const ausfall of [{ branchFehler: true }, { fehler: true, ohneKommentar: true }]) {
+      const x = await durchlauf(config, { stage: "accepting", beendet: true, branch: true, ...ausfall });
+      assert.ok(!x.gestartet); assert.equal(x.fehlschlag, undefined);
+    }
     const r = await durchlauf(config, { stage: "accepting", beendet: true, branch: true, fehler: true });
     assert.ok(!r.gestartet);
     assert.ok(readJobFile(join(dir, "status.json")));
@@ -559,10 +565,20 @@ test("Geänderte Spec nach Ablehnung oder Fehlschlag: eine Frage, auch bei „Sp
 test("Umlaute im Ordner werden geprüft, ein unlesbarer Pfad führt zur Frage statt zum Bau", async () => {
   assert.equal(specPathOf(cfg(), { ...issue([]), body: "Spec: features/PROJ-3-übersicht/spec.md" }), "features/PROJ-3-übersicht/spec.md");
   const r = await durchlauf(platz(), { stage: "approved", body: `Spec: features/PROJ 3/spec.md\nFreigabe: ${ALT}` });
-  assert.ok(!r.gestartet); assert.ok(r.kommentar?.includes("Pfad der Spec fehlt"));
+  assert.ok(!r.gestartet); assert.ok(r.kommentar?.includes("Spec ist nicht auffindbar"));
 });
 
 test("Rückgabe aus der Abnahme läuft weiter, auch wenn die Spec im Projekt inzwischen neuer ist", async () => {
   const r = await durchlauf(platz(), { stage: "working", branch: true, geaendert: [SPEC], comments: [c("alex", "<!-- software-factory:rework:accept -->\nBefund")] });
   assert.equal(r.phase, "build"); assert.ok(r.prompt.includes(`Commit ${ALT}`));
+});
+
+test("Nach dem Ja auf einen Änderungswunsch bleiben offener PR und Wunsch im Auftrag", async () => {
+  const r = await durchlauf(platz(), { stage: "question", branch: true, offenerPr: true, comments: [c("alex", "Button blau"), c("alex", "<!-- software-factory:question:build -->\nFrage"), c("alex", "ja")] });
+  assert.equal(r.phase, "build"); assert.ok(r.prompt.includes("https://x/pull/1")); assert.ok(r.prompt.includes("keinen neuen PR")); assert.ok(r.prompt.includes("Button blau"));
+});
+
+test("Umbenannter Spec-Ordner: Frage nach dem Pfad, ohne Ja/Nein", async () => {
+  const r = await durchlauf(platz(), { stage: "failed", branch: true, umbenannt: true, comments: [c("alex", "<!-- software-factory:failed:build -->\nF"), c("alex", "nochmal")] });
+  assert.ok(!r.gestartet); assert.ok(r.kommentar?.includes("Spec: features/<ordner>/spec.md")); assert.ok(!r.kommentar?.includes("nur mit `ja`"));
 });
