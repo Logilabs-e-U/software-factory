@@ -141,9 +141,11 @@ aktualisieren() {
   cd "$ROOT"
   local vorher; vorher="$(git rev-parse --short HEAD)"
   git pull --ff-only
-  if [ "$(git rev-parse --short HEAD)" = "$vorher" ]; then echo "AKTUELL: schon auf dem neuesten Stand ($vorher)."; return 0; fi
+  # Entscheidend ist, was eingebaut ist, nicht ob gerade etwas geholt wurde: Wer vorher selbst "git pull" macht, bekäme sonst nie ein neues Image
+  local eingebaut; eingebaut="$(docker image inspect -f '{{index .Config.Labels "sf.commit"}}' software-factory-job:latest 2>/dev/null || true)"
+  if [ "$eingebaut" = "$(git rev-parse HEAD)" ]; then echo "AKTUELL: schon auf dem neuesten Stand ($vorher), auch das Job-Image."; return 0; fi
   echo "Job-Image neu bauen (dauert ein paar Minuten) ..."
-  docker build -q -t software-factory-job:latest -f image/Dockerfile . >/dev/null
+  docker build -q --label "sf.commit=$(git rev-parse HEAD)" -t software-factory-job:latest -f image/Dockerfile . >/dev/null
   echo "AKTUALISIERT: $vorher -> $(git log -1 --format='%h %s')"
   neustart
 }
