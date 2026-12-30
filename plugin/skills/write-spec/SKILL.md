@@ -97,7 +97,7 @@ Each spec = ONE testable, deployable unit. Split when it can be tested or deploy
 - Focus: WHAT the feature does, not HOW
 
 ## After Saving
-Update `features/INDEX.md`:
+Update `features/INDEX.md` (also set features whose task is on `factory:done` to `Deployed`; the factory itself does not touch this file):
 ```
 # Features
 

@@ -34,12 +34,13 @@ Zeigen die Daten mehr als ein Projekt und ist nicht klar, in welchem der Pull Re
    - Keine Nummer und genau einer wartet im Zustand `factory:review`: Nenn ihn (Nummer, Titel, ein Satz was er bringt, Ergebnis der Abnahme) und frag, ob er gemeint ist. Erst nach dem Ja weiter.
    - Keine Nummer und mehrere oder keiner: zeigen und fragen. Nie raten.
 2. **Prüfen.** Alle müssen stimmen:
+   - `herkunft` ist `dieses Repo`. Sonst nie zusammenführen.
    - Der Branch beginnt mit `factory/` (ein Feature) oder heißt `factory-teststand` (alle Features im Teststand zusammen).
    - Beim Teststand gibt es keine einzelne Aufgabe: Statt der nächsten beiden Punkte nenn die Features aus der Liste und frag, ob der Nutzer sie in der Vorschau ausprobiert hat. Erst nach dem Ja weiter.
    - Die zugehörige Aufgabe steht auf `factory:review`. Bei `factory:accepting` läuft die Abnahme noch, bei `factory:working` baut die Factory noch.
    - Die letzte Meldung der Factory nennt keine offenen Punkte aus der Abnahme. Gibt es welche, zeig sie wörtlich und frag, ob trotzdem zusammengeführt werden soll.
    - `zusammenfuehrbar` ist nicht `false`. Bei `false` gibt es einen Konflikt mit `main`: nicht zusammenführen, dem Nutzer `/factory:review` für einen Änderungswunsch an die Factory nennen.
-3. **Zusammenführen:** genau dieser eine Aufruf, ohne Pipe oder zweiten Befehl: `${CLAUDE_PLUGIN_ROOT}/scripts/merge.sh <besitzer>/<repo> <nummer>`. Das Skript prüft Branch, Entwurf, Zustand `factory:review` und Konflikte noch einmal selbst und führt nur den geprüften Stand zusammen. Es meldet `ZUSAMMENGEFUEHRT: …` oder `NICHT-ZUSAMMENGEFUEHRT: <grund>`. Den Grund wörtlich weitergeben, nicht mit `gh` umgehen.
-4. **Rückmeldung:** was zusammengeführt wurde, Link, und dass die Factory die Aufgabe innerhalb einer Minute auf „done“ setzt und die Vorschau beendet.
+3. **Zusammenführen:** genau dieser eine Aufruf, ohne Pipe oder zweiten Befehl: `${CLAUDE_PLUGIN_ROOT}/scripts/merge.sh <besitzer>/<repo> <nummer> <stand>`. `<stand>` ist der Commit aus der Zeile `stand:` der Daten, die der Nutzer gesehen hat. Kam seitdem etwas dazu, lehnt das Skript ab: Daten neu holen, das Neue zeigen und noch einmal fragen. Das Skript prüft Branch, Entwurf, Zustand `factory:review` und Konflikte noch einmal selbst und führt nur den geprüften Stand zusammen. Es meldet `ZUSAMMENGEFUEHRT: …` oder `NICHT-ZUSAMMENGEFUEHRT: <grund>`. Den Grund wörtlich weitergeben, nicht mit `gh` umgehen.
+4. **Rückmeldung:** was zusammengeführt wurde, Link, und dass die Factory die Aufgabe (beim Teststand alle enthaltenen) innerhalb einer Minute auf „done“ setzt und die Vorschau beendet.
 
 Nur Pull Requests der Factory. Für alles andere auf GitHub verweisen.

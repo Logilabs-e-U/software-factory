@@ -1,14 +1,15 @@
 #!/usr/bin/env bash
 # Führt einen Pull Request der Factory zusammen, wenn die Abnahme bestanden ist.
-#   merge.sh <besitzer>/<repo> <nummer>
+#   merge.sh <besitzer>/<repo> <nummer> <stand>     stand = Commit aus der Zeile "stand:" von prs.sh
 set -euo pipefail
-R="${1:-}"; NR="${2:-}"
+R="${1:-}"; NR="${2:-}"; STAND="${3:-}"
 fail() { echo "NICHT-ZUSAMMENGEFUEHRT: $*"; exit 1; }
 [[ "$R" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]] || fail "Erwartet wird <besitzer>/<repo>."
 [[ "$NR" =~ ^[0-9]+$ ]] || fail "Nummer des Pull Requests fehlt."
-PR="$(gh api "repos/$R/pulls/$NR" --jq '[.state, .base.ref, .head.ref, (.draft|tostring), (.mergeable|tostring), .head.sha, .title] | @tsv' 2>/dev/null)" || fail "Pull Request $NR in $R nicht gefunden."
-IFS=$'\t' read -r zustand ziel branch entwurf mergeable sha titel <<< "$PR"
+PR="$(gh api "repos/$R/pulls/$NR" --jq '[.state, .base.ref, .head.ref, (.draft|tostring), (.mergeable|tostring), .head.sha, (.head.repo.full_name // "keins"), .title] | @tsv' 2>/dev/null)" || fail "Pull Request $NR in $R nicht gefunden."
+IFS=$'\t' read -r zustand ziel branch entwurf mergeable sha herkunft titel <<< "$PR"
 [ "$zustand" = "open" ] || fail "Pull Request $NR ist nicht offen (Zustand: $zustand)."
+[ "${herkunft,,}" = "${R,,}" ] || fail "Pull Request $NR kommt aus einem fremden Repo ($herkunft), nicht von der Factory."
 case "$branch" in factory-teststand|factory/[0-9]*) ;; *) fail "Pull Request $NR stammt nicht von der Factory (Branch $branch). Bitte auf GitHub zusammenführen." ;; esac
 [ "$entwurf" = "false" ] || fail "Pull Request $NR ist noch ein Entwurf."
 if [ "$branch" = factory-teststand ]; then
@@ -20,6 +21,8 @@ A="${branch#factory/}"
 STUFE="$(gh api "repos/$R/issues/$A" --jq '(.labels|map(.name)|map(select(startswith("factory:")))|first) // "keines"' 2>/dev/null)" || fail "Aufgabe #$A nicht lesbar."
 [ "$STUFE" = "factory:review" ] || fail "Aufgabe #$A steht auf $STUFE, nicht auf factory:review. Die Abnahme ist nicht bestanden oder läuft noch."
 fi
+[ -n "$STAND" ] || fail "Der angezeigte Stand fehlt (Zeile „stand:“ aus den Daten von prs.sh)."
+[ "$STAND" = "$sha" ] || fail "Seit der Anzeige ist etwas dazugekommen. Bitte die Daten neu holen und noch einmal ansehen."
 [ "$mergeable" != "false" ] || fail "Konflikt mit dem Standard-Branch. Änderung bei der Factory verlangen."
 if [ "${FACTORY_PROBE:-0}" = 1 ]; then echo "PROBE: würde zusammenführen: $R #$NR ($sha)"; exit 0; fi
 # Nur genau den geprüften Stand zusammenführen: Kommt inzwischen ein neuer Commit, lehnt GitHub ab.

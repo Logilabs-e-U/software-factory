@@ -45,7 +45,7 @@ Neu → In Prüfung → (Rückfrage | Abgelehnt) → Freigegeben → In Arbeit (
 
 ## Status in `features/INDEX.md`
 
-`Planned` (Spec fertig, von dir) → `Architected` → `In Progress` → `In Review` → `Approved` (QA bestanden)
+`Roadmap` → `Planned` (Spec fertig) → `Deployed`. Pflegt der Mensch mit den Befehlen des Plugins. In einem Lauf wird die Datei **nie** geändert: Laufen Features gleichzeitig, gäbe jede Statuszeile einen Konflikt. Den laufenden Stand zeigt das Label der Aufgabe.
 
 ## Einen anderen Workflow verwenden
 

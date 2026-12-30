@@ -11,6 +11,10 @@ fail() { echo "FEHLER: $*"; exit 1; }
 [ "${#TITEL}" -le 200 ] || fail "Titel zu lang (höchstens 200 Zeichen)."
 [ -s "$DATEI" ] || fail "Der Text ist leer."
 grep -q 'software-factory:' "$DATEI" && fail "Der Text enthält eine Markierung der Factory. So würde die Aufgabe falsch gelesen."
+if grep -qiE '^[*_ -]*Nach[*_]*:' "$DATEI"; then
+  ! grep -iE '^[*_ -]*Nach[*_]*:' "$DATEI" | grep -qvE '^Nach: #[0-9]+(, ?#[0-9]+)*$' || fail "Die Zeile „Nach:“ braucht genau die Form „Nach: #12“ oder „Nach: #12, #13“."
+  gh api "repos/$R/labels/factory%3Astaged" --jq .name >/dev/null 2>&1 || fail "Der Factory-Server kennt noch keine Reihenfolge, die Pakete würden alle sofort starten. Erst den Server aktualisieren: /factory:server aktualisieren"
+fi
 gh api "repos/$R/contents/.factory/setup.json" --jq .path >/dev/null 2>&1 || fail "$R ist kein Factory-Projekt (keine .factory/setup.json) oder nicht lesbar."
 # Offene Factory-Aufgaben mit gleichem Anfang "PROJ-X:", älteste zuerst: "<nummer> <link>"
 offene() { gh api "repos/$R/issues?labels=factory&state=open&sort=created&direction=asc&per_page=100" --jq ".[] | select(.pull_request|not) | select(.title|startswith(\"$ID:\")) | \"\(.number) \(.html_url)\""; }

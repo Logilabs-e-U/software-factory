@@ -48,6 +48,6 @@ Steht dort statt Daten eine Meldung:
 4. **Anlegen.** Genau dieser eine Aufruf, ohne Pipe, Umleitung, Variable oder zweiten Befehl, sonst fragt Claude Code nach:
    `${CLAUDE_PLUGIN_ROOT}/scripts/aufgabe.sh <besitzer>/<repo> <datei> <PROJ-X>: <Feature-Name aus der Spec>`
    Der Titel steht in doppelten Anführungszeichen. Das Skript prüft selbst auf doppelte Übergabe und meldet `ANGELEGT: <link>` oder `FEHLER: …`. Einen Fehler wörtlich weitergeben, nicht mit `gh` umgehen.
-   `features/INDEX.md` hier **nicht** ändern. Den Status pflegt ab jetzt die Factory in ihrem Branch.
+   `features/INDEX.md` hier **nicht** ändern. Den Stand zeigt ab jetzt das Label der Aufgabe (`/factory:status`).
    Die Zeile `Freigabe:` hält fest, welche Fassung von Spec und Entwürfen der Nutzer übergibt. Ändert sich danach etwas daran, fragt die Factory an der Aufgabe nach, statt die neue Fassung still zu bauen.
 5. **Rückmeldung:** Projekt, Link, die freigegebene Fassung (erste 7 Zeichen) und der Hinweis, dass die Factory die Aufgabe innerhalb einer Minute übernimmt. Stand später mit `/factory:status <projekt>`.

@@ -64,7 +64,9 @@ Nur fragen, was Konzept, Code und Dokumente nicht beantworten **und** was das Er
 Zeig den Plan als Tabelle: Nummer, Paket, was der Nutzer danach kann, baut auf, was er dafür besorgen muss. Darunter Annahmen und offene Punkte. Warte auf sein Okay oder Änderungen.
 
 ## 5. Specs schreiben
-Je Paket `features/PROJ-X-<name>/spec.md` nach `${CLAUDE_PLUGIN_ROOT}/skills/write-spec/template.md`. Es gelten die Regeln aus `${CLAUDE_PLUGIN_ROOT}/skills/write-spec/SKILL.md` (Abschnitte zu Akzeptanzkriterien, Konzept-Verweisen und Zuschnitt), nur ohne das lange Interview: Was der Plan beantwortet, wird nicht noch einmal gefragt. Ordnernamen klein, ohne Umlaute und Leerzeichen. `features/INDEX.md` ergänzen.
+Je Paket `features/PROJ-X-<name>/spec.md` nach `${CLAUDE_PLUGIN_ROOT}/skills/write-spec/template.md`. Es gelten die Regeln aus `${CLAUDE_PLUGIN_ROOT}/skills/write-spec/SKILL.md` (Abschnitte zu Akzeptanzkriterien, Konzept-Verweisen und Zuschnitt), nur ohne das lange Interview: Was der Plan beantwortet, wird nicht noch einmal gefragt. Ordnernamen klein, ohne Umlaute und Leerzeichen. `features/INDEX.md` ergänzen und dabei den Status schon gebauter Features nachtragen (Aufgabe auf `factory:done` → `Deployed`).
+
+**Stack nachziehen:** Die Factory lehnt Pakete ab, die einen Dienst brauchen, der nicht in `docs/stack.md` steht. Trag deshalb jeden freigegebenen neuen Dienst dort ein (Datenhaltung, Login, Tabelle „Testmodus“ mit echter und Ersatz-Umsetzung) und pass `dev` und `preview` in `.factory/setup.json` an, wenn der Testmodus neu dazukommt. Hat das Produkt keine Seite, kommt dort `"preview": false` hinein.
 
 Prüf danach alle Specs zusammen: Kein Teil des Konzepts fehlt, nichts steht doppelt, keine zwei widersprechen sich, jedes Kriterium ist prüfbar. Schreib in den Plan, welche Stelle des Konzepts in welchem Paket landet und was bewusst nicht gebaut wird.
 
@@ -74,5 +76,5 @@ Prüf danach alle Specs zusammen: Kein Teil des Konzepts fehlt, nichts steht dop
 3. Nach dem Ja committen und pushen. Dann **nacheinander in der Reihenfolge des Plans** je Paket:
    - `${CLAUDE_PLUGIN_ROOT}/scripts/spec.sh <besitzer>/<repo> PROJ-X` aufrufen (genau so, ohne Pipe). Bei `SPEC-FEHLT` oder `KONZEPT-FEHLT` anhalten und sagen, was fehlt.
    - Text wie bei der einzelnen Übergabe (Schritt 3 in `${CLAUDE_PLUGIN_ROOT}/skills/to-factory/SKILL.md`) in eine Datei im Temp-Ordner schreiben. Baut das Paket auf andere auf, kommt unter `Freigabe:` die Zeile `Nach: #<nummer>` (mehrere mit Komma). Die Nummern stehen in den Links der schon angelegten Aufgaben.
-   - `${CLAUDE_PLUGIN_ROOT}/scripts/aufgabe.sh <besitzer>/<repo> <datei> <PROJ-X>: <Name>` mit dem Titel in doppelten Anführungszeichen. Bei `FEHLER` anhalten: Pakete danach nicht anlegen, sagen was schon angelegt ist. Nicht mit `gh` umgehen.
+   - `${CLAUDE_PLUGIN_ROOT}/scripts/aufgabe.sh <besitzer>/<repo> <datei> <PROJ-X>: <Name>` mit dem Titel in doppelten Anführungszeichen. Bei `FEHLER` anhalten und den Grund wörtlich nennen (ist der Server zu alt für Reihenfolgen, steht es dort): Pakete danach nicht anlegen, sagen was schon angelegt ist. Nicht mit `gh` umgehen.
 4. Rückmeldung: Tabelle mit Paket, Link und Vorgänger, dazu was der Nutzer noch besorgen muss und bis wann. Stand später mit `/factory:status <projekt>`.

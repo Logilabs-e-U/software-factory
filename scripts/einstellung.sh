@@ -131,7 +131,8 @@ teststand() {
   chown --reference="$CONF" "$tmp" 2>/dev/null || true
   mv "$tmp" "$CONF"
   echo "GEAENDERT: Teststand für $name ist $wert (vorherige Fassung: $CONF.vorher)"
-  neustart
+  echo "Gilt sofort für neue Läufe, ohne Neustart. Laufende Läufe arbeiten so weiter, wie sie begonnen haben."
+  [ "$wert" = an ] || echo "HINWEIS: Pakete, die noch im Teststand liegen, erst mit dem Pull Request „Teststand übernehmen“ zusammenführen. Bis dahin warten die Pakete, die darauf aufbauen."
 }
 
 aktualisieren() {

@@ -6,6 +6,7 @@ set -uo pipefail
 # Eine reine Zahl als erstes Wort ist die Nummer eines Pull Requests, kein Projekt.
 case "${1:-}" in ''|*[!0-9]*) WORT="${1:-}" ;; *) WORT="" ;; esac
 ziel_bestimmen "$WORT"
+vorschau() { gh api "repos/$R/issues/$1/comments?per_page=100" --jq '[.[] | select(.body|contains("<!-- software-factory:preview -->"))] | last | if . then "vorschau: \(.body | capture("(?<l>https?://[^ \n]+)").l)" else "vorschau: keine" end' 2>/dev/null || echo "vorschau: nicht lesbar"; }
 prs() {
 R="$1"
 echo "##### PROJEKT $R"
@@ -20,7 +21,7 @@ while IFS=$'\t' read -r nr branch entwurf url titel; do
   echo "link: $url"
   echo "branch: $branch"
   echo "entwurf: $entwurf"
-  gh api "repos/$R/pulls/$nr" --jq '"ziel: \(.base.ref)\numfang: \(.changed_files) Dateien, +\(.additions) -\(.deletions)\nzusammenfuehrbar: \(.mergeable // "noch unbekannt") (\(.mergeable_state))"' 2>/dev/null || echo "umfang: nicht lesbar"
+  gh api "repos/$R/pulls/$nr" --jq '"stand: \(.head.sha)\nherkunft: \(if .head.repo.full_name == .base.repo.full_name then "dieses Repo" else "FREMDES REPO, nicht von der Factory" end)\nziel: \(.base.ref)\numfang: \(.changed_files) Dateien, +\(.additions) -\(.deletions)\nzusammenfuehrbar: \(.mergeable // "noch unbekannt") (\(.mergeable_state))"' 2>/dev/null || echo "umfang: nicht lesbar"
   echo "dateien:"
   gh api "repos/$R/pulls/$nr/files?per_page=100" --jq '.[] | "  \(.status) \(.filename)"' 2>/dev/null | head -60
   case "$branch" in
@@ -28,13 +29,15 @@ while IFS=$'\t' read -r nr branch entwurf url titel; do
       a="${branch#factory/}"
       echo "aufgabe: #$a"
       gh api "repos/$R/issues/$a" --jq '"aufgabe-titel: \(.title)\naufgabe-zustand: \((.labels|map(.name)|map(select(startswith("factory:")))|first) // "keines")"' 2>/dev/null || echo "aufgabe: nicht lesbar"
+      vorschau "$nr"
       echo "letzte-meldung-der-factory:"
       gh api "repos/$R/issues/$a/comments?per_page=100" \
         --jq '[.[] | select(.body|contains("<!-- software-factory:"))] | last | if . then "\(.created_at)\n\(.body[0:20000])\(if (.body|length) > 20000 then "\n(gekürzt, Rest am Issue)" else "" end)" else "keine" end' 2>/dev/null || echo "nicht lesbar"
       ;;
     factory-teststand)
       echo "aufgabe: Teststand (mehrere abgenommene Features zusammen)"
-      gh api "repos/$R/pulls/$nr" --jq '.body[0:6000]' 2>/dev/null || echo "nicht lesbar" ;;
+      gh api "repos/$R/pulls/$nr" --jq '.body[0:6000]' 2>/dev/null || echo "nicht lesbar"
+      vorschau "$nr" ;;
     *) echo "aufgabe: keine (nicht von der Factory)" ;;
   esac
   echo

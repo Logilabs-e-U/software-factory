@@ -37,7 +37,7 @@ Ziel: eine klare Entscheidung in wenigen Minuten. **Kein Code, keine Commits, ke
 - Suche die Zeile `Spec: <pfad>` im Issue oder in den Kommentaren, z. B. `Spec: features/PROJ-3-genre-sortierung/spec.md`.
 - **Keine Spec angegeben oder Datei fehlt auf dem Standard-Branch** → ablehnen:
   `factory-report rejected "Für dieses Feature gibt es keine Spec." --question "Bitte leg die Spec lokal mit /factory:write-spec an, pushe sie auf den Standard-Branch und schreib hier eine Zeile 'Spec: features/<ordner>/spec.md'."`
-- **Spec vorhanden:** vollständig lesen, dazu `docs/stack.md`, `docs/PRD.md`, `features/INDEX.md` und einen Blick in den bestehenden Code. Prüfe:
+- **Spec vorhanden:** vollständig lesen, dazu `docs/stack.md`, `docs/PRD.md`, `features/INDEX.md`, falls vorhanden `docs/plan.md` (gemeinsames Datenmodell und Reihenfolge der Pakete) und einen Blick in den bestehenden Code. Prüfe:
   - Ist jedes Akzeptanzkriterium eindeutig testbar?
   - Gibt es Widersprüche in der Spec oder zum bestehenden Code, zu anderen Features, zur PRD?
   - Passt es zum Stack in `docs/stack.md`, oder bräuchte es neue Dienste (Datenbank, Login, Bezahlung …), die dort nicht vorgesehen sind?
@@ -62,7 +62,8 @@ Danach beendest du die Arbeit.
 ## Phase „Bau"
 
 1. **Architektur:** `factory-report architecture "..."`
-   - Feature: Skill `architecture` → `design.md` im Feature-Ordner der Spec.
+   - Feature: Skill `architecture` → `design.md` im Feature-Ordner der Spec. Gibt es `docs/plan.md`, gilt das Datenmodell darin für alle Pakete: Bau deinen Teil davon und erfinde kein eigenes. Vorhandene Migrationen nie ändern, nur neue anlegen.
+   - `features/INDEX.md` änderst du in keiner Phase.
    - Bug: Fehler reproduzieren, Test schreiben, der ihn zeigt, und rot laufen lassen.
 2. **Umsetzung:** `factory-report implementing "..."`
    - Feature: Skill `build`. Bug: Fix. Commit-Reihenfolge beim Bug: erst der rote Test, dann der Fix.
@@ -118,6 +119,7 @@ Zwischenstände meldest du in dieser Phase nicht. Am Ende meldest du genau einma
 1. Lies die Spec (`spec.md` im Feature-Ordner) und die Testszenarien unter `/scenarios/scenarios.md`. Fehlen die Szenarien, leite sie selbst aus den Akzeptanzkriterien ab und vermerke das im Bericht. Widerspricht ein Szenario der Spec, weil sie später mit neuer Freigabe geändert wurde, gilt die Spec: Leite das Szenario neu ab und prüfe auch die geänderten Kriterien.
 2. Du bist auf dem Branch des Pull Requests. Führe `factory-verify` aus.
 3. Starte die App (`.factory/setup.json` → `dev`) auf einem freien Port und teste **jedes Szenario selbst im Browser** (Playwright-Skript mit Node, Chromium ist installiert). Halte wichtige Zustände mit `factory-screenshot` fest.
+   **Produkt ohne Seite** (Schnittstelle, Kommandozeile, Hintergrunddienst): Führ jedes Szenario als echten Aufruf aus (`curl`, Befehl, Datei hinein und heraus) und zeig Aufruf und Ausgabe gekürzt im Bericht. Browser, Screenshots und die Prüfung auf 375px entfallen.
    Verweist die Spec auf Entwürfe: Öffne das Bild und die gebaute Seite in derselben Breite und vergleiche sie nach dem Abschnitt „Entwürfe". Fehlt etwas Verbindliches oder steht es woanders, ist das Szenario nicht bestanden. Andere Unterschiede kommen als Hinweis in den Bericht und halten nichts auf.
    Leg für jeden genannten Entwurf mit Bild beide Ansichten nebeneinander: `factory-compare <bild unter docs/concept/screens/> <url oder eigener-screenshot.png> "<Seite, Breite>"`. Links steht der Entwurf, rechts das Ergebnis. Braucht die Ansicht eine Anmeldung, einen Klick oder Testdaten, mach den Screenshot vorher selbst mit Playwright und gib die PNG-Datei an. Die Ausgabe kommt unverändert in den Bericht.
    Hat der Mensch im Verlauf etwas anderes verlangt als ein Szenario, die Spec oder der Entwurf, prüfst du gegen seinen Wunsch und vermerkst im Bericht, welches Szenario dadurch überholt ist.

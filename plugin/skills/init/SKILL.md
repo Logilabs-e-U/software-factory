@@ -105,7 +105,7 @@ After the documents are approved:
    "dev": "env -u ANTHROPIC_API_KEY APP_MODE=test npm run dev -- -p $PORT -H 0.0.0.0",
    "preview": "APP_MODE=test npm run build && APP_MODE=test npm run start -- -p $PORT -H 0.0.0.0"
    ```
-   `dev` and `preview` must listen on `$PORT` and on all interfaces (`0.0.0.0`). Remove the `_hinweis` key.
+   `dev` and `preview` must listen on `$PORT` and on all interfaces (`0.0.0.0`). Remove the `_hinweis` key. A product without any page (CLI, worker, data job) sets `"preview": false`.
 3. **Run every check once locally** and fix until all pass.
 4. **Runtime not covered by the factory?** The factory job image has Node and Python (uv). For anything else (PHP, Ruby, Go, Java …) create `.factory/Dockerfile`:
    ```dockerfile

@@ -30,12 +30,12 @@ Skript für den Notfall: `${CLAUDE_PLUGIN_ROOT}/scripts/prs.sh [projekt] [nummer
 Der Nutzer ist kein Entwickler. Je Pull Request, die wartenden zuerst:
 
 - **Was es ist:** Titel, Projekt, Link.
-- **Bereit zur Prüfung?** Nur beim Zustand `factory:review`. Bei `factory:accepting` läuft die Abnahme noch, bei `factory:working` baut die Factory noch: Dann sag, dass er warten soll, und stelle nichts zur Entscheidung.
+- **Bereit zur Prüfung?** Der Teststand immer. Sonst nur beim Zustand `factory:review`. Bei `factory:accepting` läuft die Abnahme noch, bei `factory:working` baut die Factory noch: Dann sag, dass er warten soll, und stelle nichts zur Entscheidung.
 - **Was gebaut wurde:** zwei bis vier Sätze in Alltagssprache, aus Titel, Dateien und Meldung der Factory. Keine Dateiliste.
 - **Abnahme:** bestanden oder nicht, wie viele Szenarien, offene Punkte wörtlich.
 - **Entwurf und Ergebnis:** Steht in der Meldung ein Abschnitt mit diesem Namen, gib je Bild den Link und den Satz zur Abweichung weiter. Links ist der freigegebene Entwurf, rechts die gebaute Seite. Fehlt er, obwohl die Spec Entwürfe nennt, sag das.
-- **Teststand:** Heißt der Branch `factory-teststand`, sind alle Features aus der Liste einzeln abgenommen und dort zusammengeführt. Nenn sie, gib den Link zur Vorschau und sag, dass sie erst mit diesem Pull Request in den Hauptstand kommen.
-- **Vorschau:** der Link aus der Meldung, falls einer da ist, mit dem Hinweis, dass der Nutzername `factory` ist und das Passwort auf dem Server liegt.
+- **Teststand:** Heißt der Branch `factory-teststand`, sind alle Features aus der Liste einzeln abgenommen und dort zusammengeführt. Nenn sie, gib den Link aus der Zeile `vorschau:` und sag, dass sie erst mit diesem Pull Request in den Hauptstand kommen.
+- **Vorschau:** der Link aus der Zeile `vorschau:`, falls einer da ist, mit dem Hinweis, dass der Nutzername `factory` ist und das Passwort auf dem Server liegt.
 - **Auffälligkeiten:** nur was eine Entscheidung braucht. Zum Beispiel: Änderungen außerhalb des Features, neue Zugangsdaten-Variablen, gelöschte Tests, Dateien unter `.factory/` oder `.github/`, `zusammenfuehrbar: false`. Gibt es keine, sag das.
 
 Hat der Nutzer eine Nummer genannt und will er mehr wissen, lies die Änderungen selbst: `gh api repos/<repo>/pulls/<nr> -H "Accept: application/vnd.github.diff"`. Beurteile dann, ob sie zur Spec passen (`Spec:`-Zeile im Text der Aufgabe).
@@ -45,13 +45,15 @@ Schließe mit den drei Möglichkeiten: zusammenführen (`/factory:merge <projekt
 ## Zusammenführen
 Nur wenn der Nutzer es in dieser Unterhaltung für genau diesen Pull Request ausdrücklich sagt („führe 4 zusammen“). Ein „passt“ oder „sieht gut aus“ reicht nicht: Dann frag nach.
 
-1. Zustand der Aufgabe muss `factory:review` sein. Sonst nicht zusammenführen, sondern sagen warum.
-2. Zusammenführen mit genau diesem einen Aufruf, ohne Pipe oder zweiten Befehl: `${CLAUDE_PLUGIN_ROOT}/scripts/merge.sh <besitzer>/<repo> <nummer>`. Meldet das Skript `NICHT-ZUSAMMENGEFUEHRT: <grund>`, den Grund wörtlich weitergeben, nicht mit `gh` umgehen.
+1. Zustand der Aufgabe muss `factory:review` sein. Der Teststand hat keine einzelne Aufgabe: Nenn stattdessen die enthaltenen Features und frag, ob der Nutzer sie in der Vorschau ausprobiert hat. Sonst nicht zusammenführen, sondern sagen warum.
+2. Zusammenführen mit genau diesem einen Aufruf, ohne Pipe oder zweiten Befehl: `${CLAUDE_PLUGIN_ROOT}/scripts/merge.sh <besitzer>/<repo> <nummer> <stand>`. `<stand>` ist der Commit aus der Zeile `stand:`, die der Nutzer gesehen hat. Meldet das Skript `NICHT-ZUSAMMENGEFUEHRT: <grund>`, den Grund wörtlich weitergeben, nicht mit `gh` umgehen.
 3. Rückmeldung: erledigt, und dass die Factory die Aufgabe innerhalb einer Minute auf „done“ setzt.
 
-Ist die Aufgabe nicht von der Factory (Branch beginnt nicht mit `factory/`), nicht zusammenführen. Nur anzeigen.
+Ist die Aufgabe nicht von der Factory (Branch beginnt nicht mit `factory/` und heißt nicht `factory-teststand`, oder `herkunft` ist ein fremdes Repo), nicht zusammenführen. Nur anzeigen.
 
 ## Änderung verlangen
+Beim Teststand geht das nicht über einen Kommentar: Fehler und Wünsche kommen als neue Aufgabe mit `/factory:bug <projekt>`, die Factory baut sie auf dem Teststand.
+
 Die Factory arbeitet weiter, wenn der Nutzer an der **Aufgabe** antwortet (nicht am Pull Request). Den Wortlaut mit dem Nutzer abstimmen, den Entwurf zeigen, nach seinem Okay senden:
 
 Den Text mit dem Werkzeug zum Schreiben von Dateien (nicht über die Shell) in eine neue Datei im Scratchpad- oder Temp-Ordner der Session schreiben, dann genau dieser eine Aufruf: `${CLAUDE_PLUGIN_ROOT}/scripts/kommentar.sh <besitzer>/<repo> <nummer-der-aufgabe> <datei>`. Das Skript meldet `GESENDET: <link>` oder `FEHLER: …`.

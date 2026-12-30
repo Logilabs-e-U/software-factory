@@ -591,11 +591,11 @@ function welt(config: Config, o: { teststand?: boolean } = {}) {
   config.repos = ["a/b"]; if (o.teststand !== false) config.teststand = ["a/b"];
   const w = {
     issues: new Map<number, any>(), prs: [] as any[], branches: { main: "m1" } as Record<string, string>,
-    ahead: 1, konfliktMain: false, containers: [] as any[], log: [] as string[],
+    ahead: 1, konfliktMain: false, fehler: [] as [string, string, number?][], log: [] as string[],
     issue(n: number, stage: string, body = "B", comments: any[] = []) {
       w.issues.set(n, { number: n, title: `T${n}`, body, url: `u/${n}`, state: "open", author: { login: "alex" }, comments, labels: [{ name: "factory" }, ...(stage ? [{ name: `factory:${stage}` }] : [])] }); return w;
     },
-    pr(n: number, head: string, base: string, x: any = {}) { w.prs.push({ number: n, url: `https://x/pull/${n}`, title: `P${n}`, head, baseRefName: base, headRefOid: `sha-${head}`, mergeable: "MERGEABLE", state: "open", body: "", ...x }); return w; },
+    pr(n: number, head: string, base: string, x: any = {}) { w.prs.push({ number: n, url: `https://x/pull/${n}`, title: `P${n}`, head, baseRefName: base, headRefOid: `sha-${head}`, mergeable: "MERGEABLE", state: "open", body: "", mergedAt: null, ...x }); return w; },
     stage: (n: number) => w.issues.get(n).labels.map((l: any) => l.name).find((l: string) => l.startsWith("factory:"))?.slice(8),
     prompt: (n: number) => readFileSync(join(config.dataDir, "jobs", `a__b__${n}`, "prompt.md"), "utf8"),
     state: (n: number, s: any) => { mkdirSync(join(config.dataDir, "state"), { recursive: true }); writeFileSync(join(config.dataDir, "state", `a__b__${n}.json`), JSON.stringify(s)); return w; },
@@ -604,14 +604,16 @@ function welt(config: Config, o: { teststand?: boolean } = {}) {
       ghFake = (a) => {
         const u = a.join(" "), arg = (n: string) => a[a.indexOf(n) + 1];
         if (a[0] === "docker") return undefined;
+        const kaputt = w.fehler.find((f) => u.includes(f[0]) && (f[2] ?? Infinity) > 0); if (kaputt) { if (kaputt[2]) kaputt[2]--; return { err: kaputt[1] }; }
         if (u.startsWith("issue list")) return { ok: JSON.stringify([...w.issues.values()].filter((i) => i.state === arg("--state") && i.labels.some((l: any) => l.name === arg("--label")))) };
         if (u.startsWith("issue edit")) { const i = w.issues.get(Number(a[2])); const weg = a.filter((_, k) => a[k - 1] === "--remove-label"); i.labels = i.labels.filter((l: any) => !weg.includes(l.name)).concat({ name: arg("--add-label") }); return { ok: "" }; }
         if (u.startsWith("issue comment")) { w.log.push(`kommentar ${a[2]}`); return { ok: "" }; }
         if (u.startsWith("issue close")) { w.issues.get(Number(a[2])).state = "closed"; return { ok: "" }; }
+        if (u.startsWith("issue reopen")) { w.issues.get(Number(a[2])).state = "open"; return { ok: "" }; }
         if (u.startsWith("pr list")) return { ok: JSON.stringify(w.prs.filter((p) => p.head === arg("--head") && (!a.includes("--base") || p.baseRefName === arg("--base")) && p.state === arg("--state"))) };
         if (u.startsWith("pr create")) { w.pr(99, arg("--head"), arg("--base")); return { ok: "https://x/pull/99\n" }; }
         if (u.startsWith("pr edit")) { w.log.push("pr-edit"); return { ok: "" }; }
-        if (u.includes("/merge ") && u.includes("PUT")) { const p = w.prs.find((p) => u.includes(`pulls/${p.number}/merge`)); w.log.push(`merge ${p.number} ${u.match(/sha=(\S+)/)![1]}`); p.state = "merged"; return { ok: "" }; }
+        if (u.includes("/merge ") && u.includes("PUT")) { const p = w.prs.find((p) => u.includes(`pulls/${p.number}/merge`)); w.log.push(`merge ${p.number} ${u.match(/sha=(\S+)/)![1]}`); p.state = "merged"; p.mergedAt = "2026-11-12T10:00:00Z"; return { ok: "" }; }
         if (u.includes("/git/refs")) { w.branches[TESTSTAND] = "t1"; w.log.push("teststand angelegt"); return { ok: "" }; }
         if (u.includes("/merges")) { w.log.push("auffrischen"); return w.konfliktMain ? { err: "Merge conflict (HTTP 409)" } : { ok: "" }; }
         if (u.includes("/compare/")) return { ok: String(w.ahead) };
@@ -695,6 +697,7 @@ test("Vorgänger ohne Ergebnis geschlossen: Frage, und erst ein klares Ja starte
 
 test("Teststand übernommen: Aufgaben werden geschlossen und fertig", async () => {
   const w = welt(cfg()).issue(1, "staged").issue(2, "staged"); w.ahead = 0; w.issues.get(2).state = "closed";
+  w.pr(10, "factory/1", TESTSTAND, { state: "merged", mergedAt: "2026-11-12T10:00:00Z" });
   await w.tick();
   assert.equal(w.stage(1), "done"); assert.equal(w.issues.get(1).state, "closed"); assert.equal(w.stage(2), "done");
 });
@@ -737,4 +740,61 @@ test("context7 gibt es nur im Bau, abschaltbar, und der Schlüssel steht nie in 
     assert.ok(!(await lauf("approved")).includes("CONTEXT7_API_KEY"));
   } finally { delete process.env.CONTEXT7_API_KEY; }
   assert.ok(!redact("x ctx7sk-abc-123 y").includes("abc"));
+});
+
+test("Lehnt GitHub das Zusammenführen dauerhaft ab, erfährt es der Mensch nach drei Versuchen", async () => {
+  const w = welt(cfg()).issue(1, "review").pr(10, "factory/1", TESTSTAND).state(1, { bestanden: "sha-factory/1" }); w.fehler = [["pulls/10/merge", "HTTP 405"]];
+  for (let i = 0; i < 5; i++) await w.tick();
+  assert.equal(w.log.filter((l) => l === "kommentar 1").length, 1); assert.equal(w.stage(1), "review");
+});
+
+test("Lässt sich der Teststand dauerhaft nicht auffrischen, endet die Aufgabe sichtbar als gescheitert, bei Aussetzern nicht", async () => {
+  for (const [fehler, stage] of [["HTTP 403", "failed"], ["HTTP 502", "approved"]]) {
+    const w = welt(cfg()).issue(1, "approved"); w.branches[TESTSTAND] = "t1"; w.fehler = [["/merges", fehler]];
+    for (let i = 0; i < 4; i++) assert.deepEqual((await w.tick()).gestartet, []);
+    assert.equal(w.stage(1), stage);
+    w.fehler = []; await w.tick(); // zurücksetzen
+  }
+});
+
+test("Pull Requests aus Forks mit gleichem Branch-Namen zählen nie", async () => {
+  const w = welt(cfg()).pr(66, "factory-teststand", "main", { isCrossRepository: true }).pr(67, "factory/1", TESTSTAND, { isCrossRepository: true, headRefOid: "boese" })
+    .issue(1, "review").pr(10, "factory/1", TESTSTAND).state(1, { bestanden: "sha-factory/1" });
+  await w.tick();
+  assert.ok(w.log.includes("merge 10 sha-factory/1")); assert.ok(!w.log.includes("pr-edit"));
+  assert.ok(w.prs.some((p) => p.number === 99));
+});
+
+test("Kommentar während der Abnahme: nicht zusammenführen, sondern umsetzen", async () => {
+  const w = welt(cfg()).issue(1, "review", "B", [c("alex", "Bitte Button blau"), c("alex", "<!-- software-factory:review:accept -->\nok")])
+    .pr(10, "factory/1", TESTSTAND).state(1, { bestanden: "sha-factory/1", abnahmeKommentare: 0 });
+  const r = await w.tick();
+  assert.ok(!w.log.some((l) => l.startsWith("merge"))); assert.equal(w.stage(1), "working"); assert.ok(r.texte.includes("> Bitte Button blau"));
+});
+
+test("Konflikt: Scheitert der Statuswechsel einmal, geht es im nächsten Durchlauf trotzdem weiter", async () => {
+  const w = welt(cfg()).issue(1, "review").pr(10, "factory/1", TESTSTAND, { mergeable: "CONFLICTING" }).state(1, { bestanden: "sha-factory/1" });
+  w.fehler = [["issue edit 1", "HTTP 502", 1]];
+  await w.tick(); assert.equal(w.stage(1), "review");
+  await w.tick(); assert.equal(w.stage(1), "working");
+});
+
+test("Teststand ausgeschaltet: Was auf einem Paket im Teststand aufbaut, wartet auf den Hauptstand", async () => {
+  const w = welt(cfg(), { teststand: false }).issue(1, "staged").pr(10, "factory/1", TESTSTAND, { state: "merged", mergedAt: "2026-11-12T10:00:00Z" }).issue(2, "new", "Nach: #1");
+  assert.deepEqual((await w.tick()).gestartet, []);
+  w.pr(99, TESTSTAND, "main", { state: "merged", mergedAt: "2026-11-13T10:00:00Z" });
+  await w.tick(); assert.equal(w.stage(1), "done");
+  assert.deepEqual((await w.tick()).gestartet, [2]);
+});
+
+test("Ja zu einem Vorgänger hebt das Warten auf die anderen nicht auf", async () => {
+  const w = welt(cfg()).issue(1, "failed").issue(3, "question").issue(4, "question", "Nach: #1, #3", [c("alex", "<!-- software-factory:question:check -->\nF"), c("alex", "ja")]).state(4, { vorgaenger: 1 });
+  w.issues.get(1).state = "closed";
+  assert.deepEqual((await w.tick()).gestartet, []); assert.deepEqual((await w.tick()).gestartet, []); assert.equal(w.stage(4), "new");
+});
+
+test("Von Hand geschlossen, aber noch im Teststand: bleibt offen und in der Liste", async () => {
+  const w = welt(cfg()).issue(1, "staged").pr(10, "factory/1", TESTSTAND, { state: "merged", mergedAt: "2026-11-12T10:00:00Z" }); w.issues.get(1).state = "closed";
+  const r = await w.tick();
+  assert.equal(w.stage(1), "staged"); assert.equal(w.issues.get(1).state, "open"); assert.ok(r.texte.includes("Closes #1"));
 });
