@@ -26,7 +26,7 @@ Projektliste holen und den Nutzer wählen lassen, mit dem Fragewerkzeug (AskUser
 Nenne dem Nutzer immer in einem Satz, an welchem Projekt du arbeitest, bevor du etwas anlegst oder änderst.
 
 ## Projektliste
-Nimm dafür das mitgelieferte Skript. Der Befehl, der dich hierher geschickt hat, nennt seinen Pfad (`…/bin/projekte.sh`). Ruf es genau so auf, ohne Pipe, Umleitung oder eigene Schleife drumherum: Nur dann läuft es ohne Rückfrage an den Nutzer.
+Nimm dafür das mitgelieferte Skript. Der Befehl, der dich hierher geschickt hat, nennt seinen Pfad (`…/scripts/projekte.sh`). Ruf es genau so auf, ohne Pipe, Umleitung oder eigene Schleife drumherum: Nur dann läuft es ohne Rückfrage an den Nutzer.
 
 Ausgabe je Zeile: Repo, angebunden (`ja`, `nein`, `nicht-lesbar`), Zahl der offenen Aufgaben.
 

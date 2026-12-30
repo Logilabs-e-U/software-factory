@@ -10,6 +10,7 @@ Das Plugin bringt die Befehle, mit denen du aus Claude heraus mit der Factory ar
 | `/factory:status [projekt]` | was die Factory gerade tut und wo sie auf dich wartet |
 | `/factory:review [projekt] [nummer]` | offene Pull Requests: was gebaut wurde, Abnahme, Vorschau. Führt auf dein ausdrückliches Wort zusammen oder schickt Änderungswünsche an die Factory |
 | `/factory:merge [projekt] <nummer>` | führt einen von der Factory abgenommenen Pull Request zusammen, ohne Umweg über GitHub |
+| `/factory:concept [projekt] [PROJ-X oder Thema]` | erarbeitet das Konzept sichtbar: Varianten im Vergleich, klickbarer Entwurf, Ablaufdiagramme. Hält die Entscheidungen mit Bildern unter `docs/concept/` fest, die Factory baut und prüft danach |
 | `/factory:write-spec [projekt] <feature>` | erarbeitet im Interview die Spec eines Features |
 | `/factory:to-factory [projekt] PROJ-X` | übergibt eine fertige Spec an die Factory |
 | `/factory:bug [projekt] <was falsch ist>` | meldet einen Fehler, ohne Spec |

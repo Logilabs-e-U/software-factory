@@ -17,7 +17,8 @@ If `docs/stack.md` does not exist, derive the stack from the repo (manifests, co
 2. Read `docs/stack.md` — the stack and conventions are **binding**. For every name under "Stack-Packs" read `/factory/workflows/starter-kit/stacks/<name>.md` (stack-specific rules).
 3. Read `features/INDEX.md` → set the feature to `In Progress`
 4. Look at what exists before creating anything new: `git ls-files | head -200`, existing components, routes, API/handlers, data access, tests
-5. Read `docs/design-system.md` and `.factory/setup.json` (install, dev, checks)
+5. If the spec has a section "Konzept": open every picture and prototype it names. "Verbindlich" is part of the contract (rules: playbook, "Entwürfe").
+6. Read `docs/design-system.md` and `.factory/setup.json` (install, dev, checks)
 
 ## Step 1: Decide What Is Needed
 From `design.md` → "Backend nötig?". Backend means: database, user accounts, server-side logic, API endpoints, multi-user data sync. Local storage only = no backend.
@@ -48,6 +49,7 @@ From `design.md` → "Backend nötig?". Backend means: database, user accounts, 
 
 ## Checklist (before handing over to QA)
 - [ ] Every acceptance criterion from `spec.md` is addressed in code
+- [ ] Concept (if any): every "Verbindlich" point is built, deviations noted for the PR
 - [ ] Existing components reused, no duplicates
 - [ ] Loading, error and empty states exist
 - [ ] Backend (if any): migrations, RLS, validation, auth checks, integration tests

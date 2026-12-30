@@ -2,7 +2,7 @@
 name: init
 description: Initialize a new Software Factory project. Reads docs/briefing.md, interviews the user, writes PRD, stack decision, design system and feature map, then scaffolds the chosen stack and fills .factory/setup.json. Run once at the very start.
 argument-hint: "optional: what you want to build"
-allowed-tools: Bash(${CLAUDE_PLUGIN_ROOT}/scripts/vorlage.sh:*)
+allowed-tools: Bash(${CLAUDE_PLUGIN_ROOT}/scripts/vorlage.sh:*), Bash(${CLAUDE_PLUGIN_ROOT}/scripts/bild.sh:*), Read(/${CLAUDE_PLUGIN_ROOT}/**)
 user-invocable: true
 disable-model-invocation: true
 ---
@@ -57,6 +57,11 @@ Cover through natural conversation:
 - Constraints: time, budget, team, data protection (personal data? which law, e.g. DSGVO), hosting region
 - Success metrics, non-goals
 
+### Concept with previews (offer it, recommended for anything with a user interface)
+Do this once problem, users and scope are clear, **before** the stack decision and the feature map, because it changes both. Ask one question: "Sollen wir die wichtigsten Seiten und Abläufe erst sichtbar durchspielen, mit Varianten und klickbarem Entwurf?" Recommend yes for a user interface and for processes with several steps or roles; recommend skipping it for something small.
+- Yes: read `${CLAUDE_PLUGIN_ROOT}/reference/konzept.md` completely and follow it. BILD-SKRIPT is `${CLAUDE_PLUGIN_ROOT}/scripts/bild.sh <entwurf.html[#zustand]> <ziel.png> [breite]`. Then continue here; do not ask again what the concept decided.
+- No: go on. The user can run `/factory:concept` later.
+
 ### Mandatory: Stack Decision
 Resolve before the feature map. Ask what the product must run on (web app, API, mobile, CLI, data pipeline) and **recommend a concrete stack based on the briefing**, with one sentence why. Respect anything the briefing prescribes (e.g. "the client runs PHP/Laravel").
 - Typical recommendation for web apps with accounts and data: Next.js + TypeScript + Tailwind + shadcn/ui, Supabase (database + login), Vitest + Playwright.
@@ -72,14 +77,14 @@ Test data the acceptance needs (sample files, fixtures) must exist in the repo *
 
 ### Mandatory: Design System
 > "Gibt es ein Design-System, Markenrichtlinien oder Vorbilder, an die ich mich halten soll?"
-Options: file/link from the user, a short description (colors, fonts, feel), or you propose one from two quick questions (what the product is, one adjective for the feel). `docs/design-system.md` gets written in every case. The template ships a Logilabs default (calm, light only, shadcn/ui); keep it unless the user wants something else. Adapt the font and UI-library lines to the chosen stack (shadcn/ui and Geist only fit React/Next.js) and name the real target user in the wording rules.
+Options: file/link from the user, a short description (colors, fonts, feel), or you propose one from two quick questions (what the product is, one adjective for the feel). `docs/design-system.md` gets written in every case. The template ships a Logilabs default (calm, light only, shadcn/ui); keep it unless the user wants something else. If a concept was made, the chosen look comes from there: do not ask again, write it down. Adapt the font and UI-library lines to the chosen stack (shadcn/ui and Geist only fit React/Next.js) and name the real target user in the wording rules.
 
 ## Write the Documents (show each draft, save after approval)
 
 1. **`docs/PRD.md`**: Vision, Zielgruppe, Kernfunktionen (2–3 sentences, no feature table), Erfolgskriterien, Rahmenbedingungen (incl. `Datenschutz:` and `Hosting:` lines), Nicht-Ziele.
 2. **`docs/stack.md`**: fill every line of the template. Under **Stack-Packs** list the factory packs that apply (`nextjs`, `supabase`, … — only names that exist in the Software Factory repo under `workflows/starter-kit/stacks/`; if none fits, write "keine" and put the key conventions directly under **Konventionen**).
 3. **`docs/design-system.md`**
-4. **`features/INDEX.md`**: feature map. Each feature = one testable, deployable unit (Single Responsibility). Columns: ID (`PROJ-1` …), Feature, Status `Roadmap`, Ordner (empty for now). Under the table: **Bau-Reihenfolge** with priorities and dependencies (`P0: PROJ-1 → PROJ-2 · P1: PROJ-3 (braucht PROJ-2)`). Update "Nächste freie ID".
+4. **`features/INDEX.md`**: feature map, following the flows and screens of the concept if there is one. Each feature = one testable, deployable unit (Single Responsibility). Columns: ID (`PROJ-1` …), Feature, Status `Roadmap`, Ordner (empty for now). Under the table: **Bau-Reihenfolge** with priorities and dependencies (`P0: PROJ-1 → PROJ-2 · P1: PROJ-3 (braucht PROJ-2)`). Update "Nächste freie ID".
    - Project setup (installing the framework, creating a database project, environment variables) is **not a feature**. You do it in the next step.
    - Login/accounts **are** a feature with real user stories, usually the first one if needed.
 
@@ -114,6 +119,7 @@ After the documents are approved:
 ## Checklist Before Completion
 - [ ] Briefing read, only gaps asked
 - [ ] `docs/PRD.md`, `docs/stack.md`, `docs/design-system.md` written and approved
+- [ ] Concept offered; if made: `docs/concept/` complete, decisions with E-numbers and pictures
 - [ ] `features/INDEX.md` with feature map, build order, next free ID
 - [ ] Stack scaffolded, test framework with one green test
 - [ ] `.factory/setup.json` filled, all checks pass locally
@@ -127,7 +133,7 @@ Tell the user the two manual steps (you cannot do them):
 3. So that cloud sessions list the project: add `<owner>/<repo>` to `projekte` in `plugin/factory.json` of the Software Factory repo and raise the plugin version there.
 
 ## Handoff
-> "Projekt steht. Nächster Schritt: `/factory:write-spec PROJ-1` für **[erstes Feature]**. Danach `/factory:to-factory PROJ-1`."
+> "Projekt steht. Gebaut wird noch nichts. Nächster Schritt: `/factory:write-spec PROJ-1` für **[erstes Feature]**. Danach `/factory:to-factory PROJ-1`, erst damit beginnt die Factory zu bauen."
 
 ## Git Commit
 ```

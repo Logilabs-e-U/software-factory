@@ -24,7 +24,7 @@ If `docs/stack.md` does not exist, derive the stack from the repo (manifests, co
 Run the checks from `.factory/setup.json` (and E2E tests if the stack has them). Failures are regressions → severity High.
 
 ### 2. Test every acceptance criterion
-Start the dev server (`.factory/setup.json` → `dev`) on a free port, test each AK-x and EC-x and mark pass/fail. Test at 375px and 1440px for UI features.
+Start the dev server (`.factory/setup.json` → `dev`) on a free port, test each AK-x and EC-x and mark pass/fail. Test at 375px and 1440px for UI features. If the spec has a section "Konzept", compare each screen with its picture at the same width: every "Verbindlich" point is pass/fail, the rest is a note.
 
 ### 3. Security check (think like an attacker)
 - Can user X see or change user Y's data?

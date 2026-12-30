@@ -16,6 +16,12 @@
 - [ ] AK-1: Angenommen [Vorbedingung], wenn [Aktion], dann [Ergebnis]
 - [ ] AK-2: Angenommen [Vorbedingung], wenn [Aktion], dann [Ergebnis]
 
+## Konzept
+_Nur wenn es Entwürfe gibt, sonst löschen._
+- **Kundenliste** (E-1): Bild `docs/concept/screens/kundenliste-1440.png`, Entwurf `docs/concept/screens/kundenliste.html`
+  - Verbindlich: _Aufbau, Bereiche, Bedienung, die so sein müssen_
+  - Frei: _Abstände, Wortlaut, Beispieldaten_
+
 ## Edge Cases
 - EC-1: Was passiert, wenn …?
 

@@ -4,7 +4,7 @@ Basiert auf dem [AI Coding Starter Kit](https://github.com/AlexPEClub/ai-coding-
 
 ## Aufgabenteilung
 
-- **Du (lokal mit Claude Code):** Spec schreiben mit `/factory:write-spec` (Interview), prüfen, auf den Standard-Branch pushen, mit `/factory:to-factory` an die Factory übergeben. Die Spec ist die Basis für alles und wird von dir abgenommen.
+- **Du (mit Claude Code):** Bei neuen Oberflächen oder Abläufen zuerst das Konzept mit `/factory:concept` (Varianten, klickbarer Entwurf, Diagramme, Entscheidungen unter `docs/concept/`). Dann Spec schreiben mit `/factory:write-spec` (Interview), prüfen, auf den Standard-Branch pushen, mit `/factory:to-factory` an die Factory übergeben. Die Spec ist die Basis für alles und wird von dir abgenommen.
 - **Factory (auf dem Server):** Architektur, Umsetzung, QA, Pull Request.
 - **Du:** Pull Request prüfen und mergen.
 
@@ -36,7 +36,7 @@ features/
   - Schritt **Tests** → Skill `qa` → `qa-report.md`
   - Ergebnis: Pull Request → **Abnahme**
 - **Abnahme** (eigener Lauf, neuer Agent, entwickelt nichts)
-  - Kennt nur Spec, Testszenarien und den PR-Branch. Startet die App und testet jedes Szenario im Browser.
+  - Kennt nur Spec (mit den Entwürfen, auf die sie verweist), Testszenarien und den PR-Branch. Startet die App und testet jedes Szenario im Browser.
   - Bestanden → **Review**. Nicht bestanden → Befunde zurück in die Entwicklung (max. 2 Runden, danach Review mit „Bitte genau prüfen")
 
 ## Status auf dem Board

@@ -425,7 +425,7 @@ async function launch(cfg: Config, repo: string, issue: Issue, phase: Phase, mod
   log("job:started", { repo, issue: issue.number, phase, mode, container: name });
 }
 
-/** Nach einem Bau-Lauf: Sind die Pflicht-Checks auf genau dem gepushten Stand grün und ist die Spec unverändert? */
+/** Nach einem Bau-Lauf: Sind die Pflicht-Checks auf genau dem gepushten Stand grün und sind Spec und Konzept unverändert? */
 async function checkBuild(repo: string, issue: number, dir: string, prUrl?: string): Promise<string | null> {
   const verify = readJobJson(join(dir, "verify.json"));
   if (!verify || verify.ok !== true || !Array.isArray(verify.results) || verify.results.length === 0) {
@@ -440,6 +440,8 @@ async function checkBuild(repo: string, issue: number, dir: string, prUrl?: stri
       const files = (await gh(["pr", "diff", prUrl, "--name-only"])).split("\n");
       const spec = files.find((f) => /^features\/[^/]+\/spec\.md$/.test(f.trim()));
       if (spec) return `Der Pull Request ändert die Spec \`${spec.trim()}\`. Die Spec ist der Vertrag und darf nur vom Menschen geändert werden.`;
+      const konzept = files.find((f) => f.trim().startsWith("docs/concept/"));
+      if (konzept) return `Der Pull Request ändert das Konzept \`${konzept.trim()}\`. Die Entwürfe sind Teil des Vertrags und dürfen nur vom Menschen geändert werden.`;
     } catch {}
   }
   return null;

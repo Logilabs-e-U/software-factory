@@ -2,7 +2,7 @@
 name: bug
 description: Meldet einen Fehler an ein Projekt der Software Factory. Legt ein GitHub-Issue mit dem Label factory an, die Factory behebt ihn ohne Spec. Nutze es nur, wenn der Nutzer den Befehl aufruft.
 argument-hint: "[projekt] <was falsch ist>"
-allowed-tools: Bash(${CLAUDE_PLUGIN_ROOT}/scripts/projekte.sh:*), Bash(${CLAUDE_PLUGIN_ROOT}/scripts/stand.sh:*), Bash(${CLAUDE_PLUGIN_ROOT}/scripts/aufgabe.sh:*)
+allowed-tools: Bash(${CLAUDE_PLUGIN_ROOT}/scripts/projekte.sh:*), Bash(${CLAUDE_PLUGIN_ROOT}/scripts/stand.sh:*), Bash(${CLAUDE_PLUGIN_ROOT}/scripts/aufgabe.sh:*), Read(/${CLAUDE_PLUGIN_ROOT}/**)
 user-invocable: true
 disable-model-invocation: true
 ---

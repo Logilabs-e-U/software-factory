@@ -49,7 +49,7 @@ Eigener Docker-Container pro Issue
 - **Playbook** (`playbooks/factory.md`): die festen Regeln für jeden Lauf. Stages melden, bei Unklarheit fragen statt raten, Pflicht-Checks, nie selbst mergen.
 - **Workflow** (`workflows/starter-kit/`): wie entwickelt wird. Standard ist der Workflow aus dem [AI Coding Starter Kit](https://github.com/AlexPEClub/ai-coding-starter-kit): `architecture → build → qa` auf Basis deiner Spec, mit getrennten Dateien pro Feature (`spec.md`, `design.md`, `qa-report.md`). Austauschbar, siehe [workflow.md](workflows/starter-kit/workflow.md).
 - **Stack-Packs** (`workflows/starter-kit/stacks/`): Regeln für einen bestimmten Stack (z. B. `nextjs`, `supabase`). Welche gelten, steht in `docs/stack.md` des Projekts. Die Factory ist stack-unabhängig.
-- **Plugin für Claude Code** (`plugin/`): `/factory:init` (Projekt aufsetzen inkl. Stack), `/factory:write-spec` (Spec im Interview erarbeiten), `/factory:to-factory` (Feature übergeben), `/factory:bug` (Fehler melden), `/factory:status` (was läuft, was wartet auf dich), `/factory:review` (offene Pull Requests prüfen), `/factory:merge` (zusammenführen), `/factory:projects` (alle Projekte), `/factory:server` (Einstellungen auf dem Server). Außer `init` und `projects` nimmt jeder Befehl als erstes Wort ein Projekt, z. B. `/factory:bug office Summe falsch`. Installation: [docs/plugin.md](docs/plugin.md).
+- **Plugin für Claude Code** (`plugin/`): `/factory:init` (Projekt aufsetzen inkl. Stack), `/factory:concept` (Konzept mit Varianten und klickbarem Entwurf), `/factory:write-spec` (Spec im Interview erarbeiten), `/factory:to-factory` (Feature übergeben), `/factory:bug` (Fehler melden), `/factory:status` (was läuft, was wartet auf dich), `/factory:review` (offene Pull Requests prüfen), `/factory:merge` (zusammenführen), `/factory:projects` (alle Projekte), `/factory:server` (Einstellungen auf dem Server). Außer `init` und `projects` nimmt jeder Befehl als erstes Wort ein Projekt, z. B. `/factory:bug office Summe falsch`. Installation: [docs/plugin.md](docs/plugin.md).
 - **Projekt-Vorlage** (`plugin/template/`): der leere Startzustand eines Projekts, stack-unabhängig. Neues Projekt: `/factory:init` in Claude oder `./scripts/new-project.sh mein-projekt`.
 
 ## Voraussetzungen
@@ -71,7 +71,7 @@ Danach:
 2. **GitHub-Login** auf dem Server: `gh auth login -s project`
 3. **Factory starten:** `systemctl restart software-factory`
 4. **Auf deinem Rechner:** das Plugin installieren ([docs/plugin.md](docs/plugin.md), kurz: `/plugin install factory --marketplace Logilabs-e-U/software-factory`), dann `FACTORY_SERVER=root@DEINE-IP ./scripts/new-project.sh mein-projekt`. Legt das Repo aus der Vorlage an und bindet es samt Labels und Kanban-Board an die Factory an. Ein bestehendes Repo bindest du stattdessen auf dem Server mit `./scripts/add-repo.sh dein-name/dein-repo` an.
-5. Im Projekt: Briefing in `docs/briefing.md` → `/factory:init` → pro Feature `/factory:write-spec` → `/factory:to-factory`
+5. Im Projekt: Briefing in `docs/briefing.md` → `/factory:init` (bietet das Konzept mit Vorschauen an) → pro Feature bei Bedarf `/factory:concept`, dann `/factory:write-spec` → `/factory:to-factory`
 
 Die ausführliche Schritt-für-Schritt-Anleitung (inkl. Server bei Hostinger): [docs/hostinger-vps-setup.md](docs/hostinger-vps-setup.md).
 

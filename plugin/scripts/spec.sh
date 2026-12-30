@@ -20,6 +20,17 @@ if [ -z "$O" ]; then echo "SPEC-FEHLT: Auf $B gibt es keinen Ordner features/$ID
   echo "spec-pfad: features/$O/spec.md"
   if S="$(gh api "repos/$R/contents/features/$O/spec.md?ref=$B" --jq .content 2>/dev/null)"; then
     echo "----- SPEC ANFANG -----"; printf '%s' "$S" | base64 -d; echo; echo "----- SPEC ENDE -----"
+    # Entwürfe, auf die die Spec verweist, müssen auf demselben Branch liegen: Die Factory liest nur dort.
+    V="$(printf '%s' "$S" | base64 -d | grep -oE 'docs/concept/[A-Za-z0-9_./-]+\.(png|html|md)' | sort -u || true)"
+    if [ -n "$V" ]; then
+      echo "konzept-dateien:"
+      BAUM="$(gh api "repos/$R/git/trees/$B?recursive=1" --jq '.tree[] | select(.type=="blob") | .path' 2>/dev/null || true)"
+      while IFS= read -r v; do
+        if [ -z "$BAUM" ]; then echo "  nicht prüfbar $v"
+        elif grep -qxF -- "$v" <<< "$BAUM"; then echo "  vorhanden $v"
+        else echo "  KONZEPT-FEHLT $v"; fi
+      done <<< "$V"
+    fi
   else echo "SPEC-FEHLT: features/$O/spec.md liegt nicht auf $B"; fi
 fi
 echo "offene-factory-aufgaben:"

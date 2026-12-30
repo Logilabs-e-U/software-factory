@@ -23,6 +23,8 @@ Steht dort statt Daten eine Meldung:
 - `FEATURE-FEHLT`: fragen, welches Feature (`PROJ-<zahl>`) gemeint ist.
 - `PROJEKT-FEHLT`, `UNBEKANNT` oder `MEHRDEUTIG`: die genannten Projekte zeigen und fragen, welches gemeint ist. Nie raten.
 - `SPEC-FEHLT`: Die Factory liest die Spec vom Standard-Branch, nicht von einem Rechner. Steht die Session im Projekt und liegt die Spec lokal, sag das und frag, ob du committen und pushen sollst. Nicht ungefragt pushen. Gibt es sie nirgends: abbrechen mit „Für <PROJ-X> gibt es noch keine Spec. Erst `/factory:write-spec`.“
+- `KONZEPT-FEHLT`: Die Spec verweist auf einen Entwurf, der nicht auf dem Standard-Branch liegt. Nicht übergeben: Die Datei nennen und fragen, ob du sie committen und pushen sollst (wenn sie lokal liegt) oder ob der Verweis falsch ist.
+- `nicht prüfbar`: Die Dateiliste des Repos war nicht abrufbar. Das Skript noch einmal aufrufen. Bleibt es dabei, dem Nutzer sagen, dass du die Entwürfe nicht prüfen konntest, und fragen, ob trotzdem übergeben werden soll.
 - `NICHT-LESBAR`: Das Repo hängt nicht an dieser Cloud-Session. Mit dem Werkzeug `add_repo` anhängen (der Nutzer bestätigt das), dann das Skript selbst aufrufen.
 - Eine Meldung zur Berechtigung oder gar keine Ausgabe: das Skript selbst aufrufen, genau so, ohne Pipe oder Umleitung: `${CLAUDE_PLUGIN_ROOT}/scripts/spec.sh <projekt> <PROJ-X>`
 - `angebunden: nein`: sagen was fehlt (Repo im Token der Factory freigeben, dann auf dem Server `cd /opt/software-factory && ./scripts/add-repo.sh <repo>`) und fragen, ob trotzdem übergeben werden soll.

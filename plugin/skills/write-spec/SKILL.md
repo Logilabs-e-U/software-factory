@@ -2,7 +2,7 @@
 name: write-spec
 description: Write a full feature spec in an interview with the user (Grill Me). Saves features/PROJ-X-name/spec.md. Use locally before handing a feature to the Software Factory.
 argument-hint: "[projekt] feature name or PROJ-X ID"
-allowed-tools: Bash(${CLAUDE_PLUGIN_ROOT}/scripts/projekte.sh:*), Bash(${CLAUDE_PLUGIN_ROOT}/scripts/stand.sh:*)
+allowed-tools: Bash(${CLAUDE_PLUGIN_ROOT}/scripts/projekte.sh:*), Bash(${CLAUDE_PLUGIN_ROOT}/scripts/stand.sh:*), Bash(${CLAUDE_PLUGIN_ROOT}/scripts/bild.sh:*), Read(/${CLAUDE_PLUGIN_ROOT}/**)
 user-invocable: true
 disable-model-invocation: true
 ---
@@ -40,7 +40,8 @@ Interview the user until you reach a **complete shared understanding** of the fe
 ## Before Starting
 1. Read `docs/PRD.md` if it exists — understand the project vision and target users
 2. Read `features/INDEX.md` — see existing features, find the next available PROJ-X ID, check for duplicates. Create it from the format below if it does not exist.
-3. Get a picture of the codebase: `git ls-files | head -100`
+3. Read `docs/concept/decisions.md` and `docs/concept/flows.md` if they exist, and look at the pictures of the decisions that apply to this feature ("Gilt für"). What is decided there is settled: do not ask again, take it over. If the feature has a new screen or a new way of working and no concept, say so once and offer `/factory:concept <projekt> PROJ-X` first; go on without it if the user prefers.
+4. Get a picture of the codebase: `git ls-files | head -100`
 
 **If no argument was provided**, ask: "Which feature would you like to spec out?" and list features with status "Roadmap" from INDEX.md.
 
@@ -78,6 +79,12 @@ Fill in while the interview is fresh:
 ```
 The factory tests every single criterion. If a criterion is not directly testable, rewrite it.
 
+**Concept references** (section "Konzept" of the template): one line per screen that applies, with the path of the picture, the path of the prototype, the decision number, what is binding ("Verbindlich") and what is free ("Frei"). Rules:
+- Only paths that exist under `docs/concept/`. Write them in full, in backticks.
+- Behaviour visible in a prototype (search, filter, states) also becomes an acceptance criterion. A picture alone does not say what happens on a click.
+- Spec and concept must not contradict each other. If the interview changes a concept decision, update `docs/concept/` first: read `${CLAUDE_PLUGIN_ROOT}/reference/konzept.md` for file names and how to mark the old decision as replaced (new E-number, updated prototype), and renew the pictures with the BILD-SKRIPT `${CLAUDE_PLUGIN_ROOT}/scripts/bild.sh <entwurf.html[#zustand]> <ziel.png> [breite]`.
+- No concept for this feature: delete the section.
+
 Present the draft spec to the user. Apply feedback, then save.
 
 ## Feature Granularity (Single Responsibility)
@@ -105,6 +112,7 @@ Status of the new feature: `Planned`. Increase "Nächste freie ID".
 - [ ] User stories defined
 - [ ] Every acceptance criterion numbered (AK-x), Given/When/Then, testable
 - [ ] Edge cases documented (EC-x)
+- [ ] Concept decisions taken over, every referenced file exists (or section deleted)
 - [ ] Out of Scope filled in
 - [ ] Product Decisions logged with rationale
 - [ ] File saved to `features/PROJ-X-feature-name/spec.md`
