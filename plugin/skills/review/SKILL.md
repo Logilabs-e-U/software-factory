@@ -33,6 +33,7 @@ Der Nutzer ist kein Entwickler. Je Pull Request, die wartenden zuerst:
 - **Bereit zur Prüfung?** Nur beim Zustand `factory:review`. Bei `factory:accepting` läuft die Abnahme noch, bei `factory:working` baut die Factory noch: Dann sag, dass er warten soll, und stelle nichts zur Entscheidung.
 - **Was gebaut wurde:** zwei bis vier Sätze in Alltagssprache, aus Titel, Dateien und Meldung der Factory. Keine Dateiliste.
 - **Abnahme:** bestanden oder nicht, wie viele Szenarien, offene Punkte wörtlich.
+- **Entwurf und Ergebnis:** Steht in der Meldung ein Abschnitt mit diesem Namen, gib je Bild den Link und den Satz zur Abweichung weiter. Links ist der freigegebene Entwurf, rechts die gebaute Seite. Fehlt er, obwohl die Spec Entwürfe nennt, sag das.
 - **Vorschau:** der Link aus der Meldung, falls einer da ist, mit dem Hinweis, dass der Nutzername `factory` ist und das Passwort auf dem Server liegt.
 - **Auffälligkeiten:** nur was eine Entscheidung braucht. Zum Beispiel: Änderungen außerhalb des Features, neue Zugangsdaten-Variablen, gelöschte Tests, Dateien unter `.factory/` oder `.github/`, `zusammenfuehrbar: false`. Gibt es keine, sag das.
 

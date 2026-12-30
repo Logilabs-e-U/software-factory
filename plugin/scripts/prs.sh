@@ -30,7 +30,7 @@ while IFS=$'\t' read -r nr branch entwurf url titel; do
       gh api "repos/$R/issues/$a" --jq '"aufgabe-titel: \(.title)\naufgabe-zustand: \((.labels|map(.name)|map(select(startswith("factory:")))|first) // "keines")"' 2>/dev/null || echo "aufgabe: nicht lesbar"
       echo "letzte-meldung-der-factory:"
       gh api "repos/$R/issues/$a/comments?per_page=100" \
-        --jq '[.[] | select(.body|contains("<!-- software-factory:"))] | last | if . then "\(.created_at)\n\(.body[0:3000])" else "keine" end' 2>/dev/null || echo "nicht lesbar"
+        --jq '[.[] | select(.body|contains("<!-- software-factory:"))] | last | if . then "\(.created_at)\n\(.body[0:20000])\(if (.body|length) > 20000 then "\n(gekürzt, Rest am Issue)" else "" end)" else "keine" end' 2>/dev/null || echo "nicht lesbar"
       ;;
     *) echo "aufgabe: keine (nicht von der Factory)" ;;
   esac

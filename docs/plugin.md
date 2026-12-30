@@ -10,7 +10,7 @@ Das Plugin bringt die Befehle, mit denen du aus Claude heraus mit der Factory ar
 | `/factory:status [projekt]` | was die Factory gerade tut und wo sie auf dich wartet |
 | `/factory:review [projekt] [nummer]` | offene Pull Requests: was gebaut wurde, Abnahme, Vorschau. Führt auf dein ausdrückliches Wort zusammen oder schickt Änderungswünsche an die Factory |
 | `/factory:merge [projekt] <nummer>` | führt einen von der Factory abgenommenen Pull Request zusammen, ohne Umweg über GitHub |
-| `/factory:concept [projekt] [PROJ-X oder Thema]` | erarbeitet das Konzept sichtbar: Varianten im Vergleich, klickbarer Entwurf, Ablaufdiagramme. Hält die Entscheidungen mit Bildern unter `docs/concept/` fest, die Factory baut und prüft danach |
+| `/factory:concept [projekt] [PROJ-X oder Thema]` | erarbeitet das Konzept sichtbar: Varianten im Vergleich, klickbarer Entwurf, Ablaufdiagramme. Hält die Entscheidungen mit Bildern unter `docs/concept/` fest, die Factory baut und prüft danach. Auf der Vorschauseite kannst du direkt kommentieren, daraus werden Änderungen und Abnahmeregeln |
 | `/factory:write-spec [projekt] <feature>` | erarbeitet im Interview die Spec eines Features |
 | `/factory:to-factory [projekt] PROJ-X` | übergibt eine fertige Spec an die Factory |
 | `/factory:bug [projekt] <was falsch ist>` | meldet einen Fehler, ohne Spec |
@@ -30,6 +30,9 @@ Das erste Wort ist das Projekt. Der Kurzname reicht: `office` für `Logilabs-e-U
 Lässt du es weg, gilt das Projekt, in dem die Session gerade steht. Steht sie in keinem, fragt Claude nach und zeigt die Auswahl. `/factory:status` ohne Projekt zeigt alle.
 
 Welche Organisation durchsucht wird, steht in `plugin/factory.json`. In Cloud-Sessions darf Claude die Organisation nicht auflisten. Dort gilt die Liste `projekte` in derselben Datei: Trag ein neues Projekt dort ein und erhöhe die Version des Plugins.
+
+## Was eine Übergabe festhält
+`/factory:to-factory` schreibt in die Aufgabe, welche Fassung von Spec und Entwürfen du freigibst (`Freigabe: <commit>`). Ändert sich danach etwas daran, baut die Factory nicht still die neue Fassung, sondern fragt an der Aufgabe nach und verlinkt den Unterschied. Antworte darauf nur mit `ja`, dann gilt genau die gezeigte Fassung. Das gilt auch, wenn du die Spec nach einer Rückfrage selbst geändert hast: Die Factory zeigt dir den Unterschied einmal und wartet auf dein `ja`. Soll die alte Fassung gelten, stell sie im Projekt wieder her und schreib einen kurzen Kommentar. Änderungen an `decisions.md`, `flows.md` und an anderen Features lösen keine Frage aus. Aufgaben ohne diese Zeile (Fehlermeldungen, ältere Übergaben) laufen wie bisher.
 
 ## Rückfragen
 

@@ -81,6 +81,7 @@ The factory tests every single criterion. If a criterion is not directly testabl
 
 **Concept references** (section "Konzept" of the template): one line per screen that applies, with the path of the picture, the path of the prototype, the decision number, what is binding ("Verbindlich") and what is free ("Frei"). Rules:
 - Only paths that exist under `docs/concept/`. Write them in full, in backticks.
+- Every line under "Abnahmeregeln" of a decision that applies becomes an acceptance criterion, with the decision number (e.g. "(E-3)"). None may get lost: say which AK covers which rule when you present the draft.
 - Behaviour visible in a prototype (search, filter, states) also becomes an acceptance criterion. A picture alone does not say what happens on a click.
 - Spec and concept must not contradict each other. If the interview changes a concept decision, update `docs/concept/` first: read `${CLAUDE_PLUGIN_ROOT}/reference/konzept.md` for file names and how to mark the old decision as replaced (new E-number, updated prototype), and renew the pictures with the BILD-SKRIPT `${CLAUDE_PLUGIN_ROOT}/scripts/bild.sh <entwurf.html[#zustand]> <ziel.png> [breite]`.
 - No concept for this feature: delete the section.

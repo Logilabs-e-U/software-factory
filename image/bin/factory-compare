@@ -1,0 +1,39 @@
+#!/usr/bin/env bash
+# Stellt den freigegebenen Entwurf und das Ergebnis nebeneinander, lädt das Bild hoch und gibt eine Markdown-Bildzeile aus.
+#
+#   factory-compare <entwurf.png> <url | screenshot.png> "<bildunterschrift>"
+#
+# Bei einer URL nimmt es die ganze Seite in der Breite des Entwurfs auf (höchstens 2400 px hoch).
+set -euo pipefail
+ENTWURF="${1:?Entwurf (PNG) fehlt}"; ERGEBNIS="${2:?URL oder PNG des Ergebnisses fehlt}"; TITEL="${3:-$(basename "$ENTWURF" .png)}"
+[ -f "$ENTWURF" ] || { echo "Entwurf nicht gefunden: $ENTWURF" >&2; exit 2; }
+case "$ERGEBNIS" in http://*|https://*) ;; *) [ -f "$ERGEBNIS" ] || { echo "Weder URL noch Datei: $ERGEBNIS" >&2; exit 2; } ;; esac
+TMP="$(mktemp -d)"; trap 'rm -rf -- "${TMP:?}"' EXIT
+
+GROESSE=$(node -e '
+const { chromium } = require("playwright"), fs = require("fs");
+(async () => {
+  const [entwurf, ergebnis, html] = process.argv.slice(1);
+  const png = (f) => { const b = fs.readFileSync(f); if (b.toString("latin1", 1, 4) !== "PNG") throw new Error("Keine PNG-Datei: " + f); return { b, w: b.readUInt32BE(16) }; };
+  const links = png(entwurf);
+  let rechts;
+  if (/^https?:/.test(ergebnis)) {
+    const browser = await chromium.launch();
+    const page = await browser.newPage({ viewport: { width: links.w, height: links.w < 600 ? 812 : 900 } });
+    await page.goto(ergebnis, { waitUntil: "networkidle", timeout: 60000 });
+    const h = Math.min(await page.evaluate(() => document.documentElement.scrollHeight), 2400);
+    rechts = await page.screenshot({ fullPage: true, clip: { x: 0, y: 0, width: links.w, height: h } });
+    await browser.close();
+  } else rechts = png(ergebnis).b;
+  const spalte = Math.min(links.w, 900);
+  const bild = (t, b) => `<div><h1>${t}</h1><img src="data:image/png;base64,${b.toString("base64")}"></div>`;
+  fs.writeFileSync(html, `<!doctype html><meta charset="utf-8"><style>body{margin:0;padding:16px;display:flex;gap:16px;align-items:flex-start;background:#dcdfe3;width:${2 * spalte + 48}px;box-sizing:border-box}div{width:${spalte}px}h1{font:600 20px sans-serif;margin:0 0 10px;color:#111}img{width:100%;display:block;border:1px solid #888;box-sizing:border-box}</style>${bild("Entwurf (freigegeben)", links.b)}${bild("Ergebnis (gebaut)", rechts)}`);
+  const browser = await chromium.launch();
+  const page = await browser.newPage({ viewport: { width: 2 * spalte + 48, height: 400 } });
+  await page.goto("file://" + html);
+  console.log(2 * spalte + 48, await page.evaluate(() => document.documentElement.scrollHeight));
+  await browser.close();
+})().catch((e) => { console.error(e.message); process.exit(1); });
+' "$ENTWURF" "$ERGEBNIS" "$TMP/vergleich.html")
+read -r W H <<< "$GROESSE"
+factory-screenshot "file://$TMP/vergleich.html" "vergleich-$TITEL" "Entwurf und Ergebnis: $TITEL" --width "$W" --height "$H"

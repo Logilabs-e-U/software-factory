@@ -35,6 +35,7 @@ Steht dort statt Daten eine Meldung:
 3. **Text schreiben.** Mit dem Werkzeug zum Schreiben von Dateien (nicht über die Shell) in eine neue Datei im Scratchpad- oder Temp-Ordner der Session, nicht ins Projekt:
    ```
    Spec: <spec-pfad aus den Daten>
+   Freigabe: <freigabe aus den Daten, alle 40 Zeichen>
 
    <ein Satz, worum es geht, aus den User Stories>
 
@@ -48,4 +49,5 @@ Steht dort statt Daten eine Meldung:
    `${CLAUDE_PLUGIN_ROOT}/scripts/aufgabe.sh <besitzer>/<repo> <datei> <PROJ-X>: <Feature-Name aus der Spec>`
    Der Titel steht in doppelten Anführungszeichen. Das Skript prüft selbst auf doppelte Übergabe und meldet `ANGELEGT: <link>` oder `FEHLER: …`. Einen Fehler wörtlich weitergeben, nicht mit `gh` umgehen.
    `features/INDEX.md` hier **nicht** ändern. Den Status pflegt ab jetzt die Factory in ihrem Branch.
-5. **Rückmeldung:** Projekt, Link und der Hinweis, dass die Factory die Aufgabe innerhalb einer Minute übernimmt. Stand später mit `/factory:status <projekt>`.
+   Die Zeile `Freigabe:` hält fest, welche Fassung von Spec und Entwürfen der Nutzer übergibt. Ändert sich danach etwas daran, fragt die Factory an der Aufgabe nach, statt die neue Fassung still zu bauen.
+5. **Rückmeldung:** Projekt, Link, die freigegebene Fassung (erste 7 Zeichen) und der Hinweis, dass die Factory die Aufgabe innerhalb einer Minute übernimmt. Stand später mit `/factory:status <projekt>`.

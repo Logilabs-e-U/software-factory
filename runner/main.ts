@@ -169,7 +169,10 @@ export function redact(text: string): string {
 
 // ---------- Dauerhafter Zustand pro Issue (nur für den Runner) ----------
 
-type IssueState = { lostRetries?: number; /** Mensch, der die Arbeit an dieser Aufgabe zuletzt ausgelöst hat */ trigger?: string };
+type IssueState = { lostRetries?: number; /** Mensch, der die Arbeit an dieser Aufgabe zuletzt ausgelöst hat */ trigger?: string;
+  /** Vom Menschen freigegebener Commit des Standard-Branchs. Ersetzt nach einer erneuten Freigabe die Zeile „Freigabe:" der Aufgabe. */
+  freigabe?: string;
+  /** Fassung, zu der die Factory gerade um Freigabe bittet */ frage?: string };
 const stateFile = (cfg: Config, repo: string, n: number) => join(cfg.dataDir, "state", `${repo.replace("/", "__")}__${n}.json`);
 function getState(cfg: Config, repo: string, n: number): IssueState {
   try { return JSON.parse(readFileSync(stateFile(cfg, repo, n), "utf8")); } catch { return {}; }
@@ -227,6 +230,102 @@ export function humanCommentsSinceFactory(cfg: Config, issue: Issue): Comment[] 
 async function findPr(repo: string, n: number, state: "open" | "merged" | "all") {
   const prs = JSON.parse(await gh(["pr", "list", "-R", repo, "--head", `factory/${n}`, "--state", state, "--json", "number,url,state"]));
   return prs[0] as { number: number; url: string; state: string } | undefined;
+}
+
+// ---------- Freigegebene Fassung von Spec und Entwürfen ----------
+// /factory:to-factory schreibt „Freigabe: <commit>" in die Aufgabe. Ändert sich danach etwas an der Spec oder an den
+// Entwürfen, auf die sie verweist, baut die Factory nicht stillschweigend die neue Fassung, sondern fragt nach.
+// Aufgaben ohne diese Zeile (Bugs, ältere Übergaben) laufen wie bisher.
+
+/** Freigegebener Commit laut Aufgabe bzw. späterer Freigabe. */
+export function freigabeOf(issue: Issue, state: IssueState): string | null {
+  return state.freigabe ?? issue.body.match(/^Freigabe:\s*`?([0-9a-f]{40})\b/m)?.[1] ?? null;
+}
+
+/** Pfad der Spec: letzte Zeile „Spec: …" aus der Aufgabe oder der Antwort eines berechtigten Menschen. */
+export function specPathOf(cfg: Config, issue: Issue): string | null {
+  const texts = [issue.body, ...issue.comments.filter((c) => !c.body.includes(MARK) && canAnswer(cfg, loginOf(c))).map((c) => c.body)];
+  const paths = texts.flatMap((t) => [...t.matchAll(/^Spec:\s*`?(features\/[^\s\/`]+\/spec\.md)(?![\w.-])/gm)].map((m) => m[1]));
+  return paths[paths.length - 1] ?? null;
+}
+
+/**
+ * Ist die ganze Antwort ein klares Ja? Nur kurze, eindeutige Antworten zählen, bei allem anderen fragt die Factory erneut.
+ * Bewusst keine Suche nach Stichwörtern: „halte dich an die Spec, die ich freigegeben habe" meint das Gegenteil.
+ */
+export const istJa = (text: string) => !text.includes("?") &&
+  /^(ja|ok|okay|passt|freigegeben)( (ja|ok|okay|passt|so|bitte|danke|gerne|bauen|freigegeben))*$|^(ja )?(freigabe )?(die )?neue fassung (gilt|freigegeben)$/
+    .test(text.toLowerCase().replace(/[^\p{L}\p{N}\s]/gu, " ").replace(/\s+/g, " ").trim());
+
+const notFound = (e: unknown) => /HTTP (404|422)|Not Found/i.test(String(e));
+async function branchSha(repo: string, branch: string): Promise<string | null> {
+  try { return (await gh(["api", `repos/${repo}/git/ref/heads/${branch}`, "--jq", ".object.sha"])).trim() || null; }
+  catch (e) { if (notFound(e)) return null; throw e; }
+}
+const defaultBranch = async (repo: string) => (await gh(["api", `repos/${repo}`, "--jq", ".default_branch"])).trim();
+
+/** Inhalts-Hash einer Datei in einem Commit, null = gibt es dort nicht. Pfadweise, damit die Größe des Repos egal ist. */
+async function fileSha(repo: string, path: string, ref: string): Promise<string | null> {
+  try { return (await gh(["api", `repos/${repo}/contents/${encodeURI(path)}?ref=${ref}`, "--jq", ".sha"])).trim() || null; }
+  catch (e) { if (notFound(e)) return null; throw e; }
+}
+
+/** Welche Teile des Vertrags (Spec, genannte Entwürfe) unterscheiden sich zwischen Freigabe und `ref`? */
+async function abweichungen(repo: string, spec: string, freigabe: string, ref: string): Promise<string[]> {
+  if (freigabe === ref) return [];
+  const [alt, neu] = await Promise.all([fileSha(repo, spec, freigabe), fileSha(repo, spec, ref)]);
+  if (!alt) return [`\`${spec}\` gibt es in der freigegebenen Fassung nicht. Wurde der Ordner umbenannt, antworte mit einer Zeile „Spec: features/<ordner>/spec.md“`];
+  if (alt !== neu) return [spec];
+  // Spec gleich, also auch ihre Verweise. decisions.md und flows.md wachsen mit jedem Feature und zählen deshalb nicht.
+  const text = Buffer.from(JSON.parse(await gh(["api", `repos/${repo}/git/blobs/${alt}`])).content, "base64").toString("utf8");
+  const screens = [...new Set(text.match(/docs\/concept\/screens\/[A-Za-z0-9_.\/-]+\.(?:png|html)/g) ?? [])];
+  const gleich = await Promise.all(screens.map(async (f) => (await fileSha(repo, f, freigabe)) === (await fileSha(repo, f, ref))));
+  return screens.filter((_, i) => !gleich[i]);
+}
+
+/**
+ * Vor Prüfung und Bau: Entspricht der Standard-Branch noch der Freigabe?
+ * Eine neue Fassung gilt nur auf einem Weg: Die Factory zeigt den Unterschied, der Mensch antwortet darauf mit „ja".
+ * Gibt true zurück, wenn der Lauf starten darf.
+ */
+async function freigabeGilt(cfg: Config, repo: string, issue: Issue): Promise<boolean> {
+  const state = getState(cfg, repo, issue.number);
+  let freigabe = freigabeOf(issue, state);
+  if (!freigabe) return true;
+  const antworten = humanCommentsSinceFactory(cfg, issue);
+  if (state.frage && antworten.length > 0 && istJa(antworten[antworten.length - 1].body)) {
+    freigabe = state.frage;
+    setState(cfg, repo, issue.number, { ...state, freigabe, frage: undefined });
+    log("approval:renewed", { repo, issue: issue.number, sha: freigabe });
+  }
+  // Läuft die Arbeit ohne neue Anweisung weiter (Rückgabe, verlorener Job), hat der Branch seine Fassung schon. checkBuild prüft sie.
+  const branch = await branchSha(repo, `factory/${issue.number}`);
+  if (branch && antworten.length === 0) return true;
+
+  const head = await branchSha(repo, await defaultBranch(repo));
+  if (!head) throw new Error("Standard-Branch nicht gefunden");
+  const spec = specPathOf(cfg, issue);
+  const anders = spec ? await abweichungen(repo, spec, freigabe, head)
+    : ["Der Pfad der Spec fehlt oder ist nicht lesbar. Schreib hier eine Zeile „Spec: features/<ordner>/spec.md“"];
+  const jetzt = getState(cfg, repo, issue.number);
+  if (anders.length === 0) {
+    if (jetzt.frage) setState(cfg, repo, issue.number, { ...jetzt, frage: undefined }); // Alte Fassung ist wiederhergestellt
+    return true;
+  }
+
+  // Erst fragen, dann das Label: Scheitert der Kommentar, versucht es der nächste Durchlauf noch einmal
+  const schonGefragt = jetzt.frage === head && antworten.length === 0 && lastFactoryMarker(issue)?.status === "question";
+  if (!schonGefragt) await tasks.postComment(repo, issue.number, `question:${branch ? "build" : "check"}`,
+    `### ❓ Spec oder Entwurf wurden nach der Freigabe geändert\n\n` +
+    `Betroffen:\n${anders.map((f) => `- ${f.includes(" ") ? f : `\`${f}\``}`).join("\n")}\n\n` +
+    `[Unterschied ansehen](https://github.com/${repo}/compare/${freigabe}...${head})\n\n` +
+    `**Soll die Factory die neue Fassung bauen?**\n\n- **Ja:** antworte hier nur mit \`ja\`.\n- **Nein:** stell die alte Fassung auf dem Standard-Branch wieder her und schreib danach hier einen kurzen Kommentar.\n\n` +
+    `_Bis dahin baut die Factory nichts. Deine bisherigen Hinweise an dieser Aufgabe bleiben gültig._`);
+  setState(cfg, repo, issue.number, { ...jetzt, frage: head });
+  await tasks.setStage(repo, issue, "question");
+  await syncBoard(cfg, issue.url, "question");
+  log("approval:changed", { repo, issue: issue.number, files: anders });
+  return false;
 }
 
 // ---------- Board (GitHub Projects, optional) ----------
@@ -426,7 +525,7 @@ async function launch(cfg: Config, repo: string, issue: Issue, phase: Phase, mod
 }
 
 /** Nach einem Bau-Lauf: Sind die Pflicht-Checks auf genau dem gepushten Stand grün und sind Spec und Konzept unverändert? */
-async function checkBuild(repo: string, issue: number, dir: string, prUrl?: string): Promise<string | null> {
+async function checkBuild(repo: string, issue: number, dir: string, prUrl?: string, vertrag?: { spec: string; freigabe: string }): Promise<string | null> {
   const verify = readJobJson(join(dir, "verify.json"));
   if (!verify || verify.ok !== true || !Array.isArray(verify.results) || verify.results.length === 0) {
     return "Die Pflicht-Checks wurden nicht ausgeführt oder sind nicht grün (`factory-verify`).";
@@ -444,12 +543,24 @@ async function checkBuild(repo: string, issue: number, dir: string, prUrl?: stri
       if (konzept) return `Der Pull Request ändert das Konzept \`${konzept.trim()}\`. Die Entwürfe sind Teil des Vertrags und dürfen nur vom Menschen geändert werden.`;
     } catch {}
   }
+  if (vertrag) {
+    // Fehler bei der Abfrage gehen nach oben: Der Container bleibt stehen und wird beim nächsten Durchlauf erneut ausgewertet
+    const anders = await abweichungen(repo, vertrag.spec, vertrag.freigabe, head);
+    if (anders.length > 0) return `Der Branch enthält nicht die freigegebene Fassung (\`${vertrag.freigabe.slice(0, 7)}\`): ${anders.join(", ")}. ` +
+      `Hat sich die Spec geändert, fragt dich die Factory nach deinem nächsten Kommentar, ob die neue Fassung gilt.`;
+  }
   return null;
 }
 
 /** Wertet einen beendeten Container aus und räumt ihn weg. `reason` = Grund, warum der Runner ihn beendet hat. */
+const erfasst = new Set<string>();
+const gruende = new Map<string, string>();
 async function finish(cfg: Config, c: Container, reason?: string) {
   const dir = jobDir(cfg, c.repo, c.issue);
+  // Scheitert die Auswertung an GitHub, läuft sie im nächsten Durchlauf noch einmal: mit demselben Grund, aber nur einmal gezählt
+  const lauf = `${dir} ${c.name} ${c.startedAt}`;
+  if (reason) gruende.set(lauf, reason);
+  reason ??= gruende.get(lauf);
   const status: { status?: string; step?: string; pr?: string; unresolved?: boolean } = readJobJson(join(dir, "status.json")) ?? {};
   let result: any = {};
   const tail = readJobFile(join(dir, "claude.jsonl"), 500_000) ?? "";
@@ -463,7 +574,11 @@ async function finish(cfg: Config, c: Container, reason?: string) {
   let problem = reason ?? null;
   if (!problem && !(status.status && endStates[c.phase].includes(status.status))) problem = "Der Lauf hat kein Ergebnis gemeldet.";
   if (!problem && (c.exitCode !== 0 || result.is_error)) problem = `Claude Code wurde mit einem Fehler beendet (Exit-Code ${c.exitCode}).`;
-  if (!problem && c.phase === "build" && status.status === "accepting") problem = await checkBuild(c.repo, c.issue, dir, status.pr);
+  if (!problem && c.phase === "build" && status.status === "accepting") {
+    const task = await tasks.getTask(c.repo, c.issue);
+    const spec = specPathOf(cfg, task), freigabe = freigabeOf(task, getState(cfg, c.repo, c.issue));
+    problem = await checkBuild(c.repo, c.issue, dir, status.pr, spec && freigabe ? { spec, freigabe } : undefined);
+  }
   const ended = !problem;
   const metricStatus = ended ? (status.status === "review" && status.unresolved ? "unresolved" : status.status) : "failed";
 
@@ -473,31 +588,34 @@ async function finish(cfg: Config, c: Container, reason?: string) {
     turns: result.num_turns ?? null, costUsd: result.total_cost_usd ?? null,
   });
   const errTail = redact(readJobFile(join(dir, "claude.err"), 1500) ?? "");
-  // Kurze Zusammenfassung des Laufs dauerhaft festhalten: Grundlage für den Verbesserungs-Lauf
-  try {
-    const runsDir = join(cfg.dataDir, "runs");
-    mkdirSync(runsDir, { recursive: true });
-    writeFileSync(join(runsDir, `${new Date().toISOString().replace(/[:.]/g, "-")}__${c.repo.replace("/", "__")}__${c.issue}__${c.phase}.json`), JSON.stringify({
-      repo: c.repo, issue: c.issue, phase: c.phase, mode: c.mode, exitCode: c.exitCode,
-      trigger: c.trigger || null, status: metricStatus, problem, reported: status,
-      result: typeof result.result === "string" ? redact(result.result.slice(0, 4000)) : null,
-      turns: result.num_turns ?? null, costUsd: result.total_cost_usd ?? null, errTail,
-    }, null, 2));
-  } catch (e) { log("runs:error", { error: String(e) }); }
-  // Dauerhaft festhalten, auch nach dem Aufräumen: Grundlage für factory-stats
-  const seconds = Math.max(0, Math.round((Date.parse(c.finishedAt) - Date.parse(c.startedAt)) / 1000));
-  appendFileSync(join(cfg.dataDir, "metrics.jsonl"), JSON.stringify({
-    t: new Date().toISOString(), source: tasks.kind, repo: c.repo, issue: c.issue, phase: c.phase, mode: c.mode,
-    trigger: c.trigger || null,
-    status: metricStatus, exitCode: c.exitCode, seconds: Number.isFinite(seconds) ? seconds : null,
-    turns: result.num_turns ?? null, costUsd: result.total_cost_usd ?? null, model: cfg.model, effort: cfg.effort ?? null,
-    // Welche Modelle wirklich gelaufen sind (ein Kurzname wie "opus" sagt das nicht)
-    models: result.modelUsage ? Object.keys(result.modelUsage) : null,
-  }) + "\n");
+  if (!erfasst.has(lauf)) {
+    erfasst.add(lauf);
+    // Kurze Zusammenfassung des Laufs dauerhaft festhalten: Grundlage für den Verbesserungs-Lauf
+    try {
+      const runsDir = join(cfg.dataDir, "runs");
+      mkdirSync(runsDir, { recursive: true });
+      writeFileSync(join(runsDir, `${new Date().toISOString().replace(/[:.]/g, "-")}__${c.repo.replace("/", "__")}__${c.issue}__${c.phase}.json`), JSON.stringify({
+        repo: c.repo, issue: c.issue, phase: c.phase, mode: c.mode, exitCode: c.exitCode,
+        trigger: c.trigger || null, status: metricStatus, problem, reported: status,
+        result: typeof result.result === "string" ? redact(result.result.slice(0, 4000)) : null,
+        turns: result.num_turns ?? null, costUsd: result.total_cost_usd ?? null, errTail,
+      }, null, 2));
+    } catch (e) { log("runs:error", { error: String(e) }); }
+    // Dauerhaft festhalten, auch nach dem Aufräumen: Grundlage für factory-stats
+    const seconds = Math.max(0, Math.round((Date.parse(c.finishedAt) - Date.parse(c.startedAt)) / 1000));
+    appendFileSync(join(cfg.dataDir, "metrics.jsonl"), JSON.stringify({
+      t: new Date().toISOString(), source: tasks.kind, repo: c.repo, issue: c.issue, phase: c.phase, mode: c.mode,
+      trigger: c.trigger || null,
+      status: metricStatus, exitCode: c.exitCode, seconds: Number.isFinite(seconds) ? seconds : null,
+      turns: result.num_turns ?? null, costUsd: result.total_cost_usd ?? null, model: cfg.model, effort: cfg.effort ?? null,
+      // Welche Modelle wirklich gelaufen sind (ein Kurzname wie "opus" sagt das nicht)
+      models: result.modelUsage ? Object.keys(result.modelUsage) : null,
+    }) + "\n");
+  }
 
   if (ended) {
-    const { trigger } = getState(cfg, c.repo, c.issue);
-    setState(cfg, c.repo, c.issue, trigger ? { trigger } : {}); // Zähler für verlorene Läufe zurücksetzen, Auslöser behalten
+    const { trigger, freigabe } = getState(cfg, c.repo, c.issue);
+    setState(cfg, c.repo, c.issue, { trigger, freigabe }); // Zähler für verlorene Läufe zurücksetzen, Auslöser und Freigabe behalten
     if (status.pr) await tasks.linkPR(c.repo, c.issue, status.pr).catch((e) => log("link:error", { repo: c.repo, issue: c.issue, error: String(e) }));
   } else {
     let detail = typeof result.result === "string" ? result.result.slice(-1500) : "";
@@ -695,7 +813,7 @@ async function lostJob(cfg: Config, repo: string, issue: Issue): Promise<boolean
   await syncBoard(cfg, issue.url, "failed");
   await tasks.postComment(repo, issue.number, `failed:${lastFactoryMarker(issue)?.phase ?? "build"}`,
     `### ⚠️ Der Lauf ist wiederholt verloren gegangen\n\nDie Factory startet ihn nicht noch einmal automatisch, damit keine Endlosschleife entsteht.\n\n_Schreib einen Kommentar, dann versucht sie es erneut._`);
-  setState(cfg, repo, issue.number, {});
+  setState(cfg, repo, issue.number, { freigabe: s.freigabe });
   return false;
 }
 
@@ -713,7 +831,7 @@ async function tickRepo(cfg: Config, repo: string, containers: Container[], slot
     log("job:stopped", { repo, issue: c.issue, reason: "Label entfernt oder Issue geschlossen" });
     await docker(["kill", c.name]).catch(() => {});
     await docker(["rm", "-f", c.name]).catch(() => {});
-    slots.free++;
+    if (c.running) slots.free++;
   }
 
   // Alte Labels aus der ersten Version umstellen
@@ -784,16 +902,24 @@ async function tickRepo(cfg: Config, repo: string, containers: Container[], slot
     if (!phase) continue;
     // Ein gemeinsamer Platz-Pool für alle Phasen. Ohne freien Platz bleibt das Issue in seinem Status und kommt beim nächsten Durchlauf dran.
     if (slots.free <= 0) continue;
+    // Vor Prüfung und Bau: Gilt die Freigabe noch? GitHub-Fehler halten nur diese Aufgabe auf, bis zum nächsten Durchlauf
+    if (phase !== "accept") {
+      try { if (!(await freigabeGilt(cfg, repo, issue))) continue; }
+      catch (e) { log("approval:error", { repo, issue: issue.number, error: String(e) }); continue; }
+    }
     if (lost && !(await lostJob(cfg, repo, issue))) continue;
 
+    const freigabe = freigabeOf(issue, getState(cfg, repo, issue.number));
+    const fassung = freigabe ? `Freigegebene Fassung von Spec und Entwürfen: Commit ${freigabe} (gilt statt einer Zeile „Freigabe:" im Issue)` : "";
     if (phase === "accept") {
       if (!prUrl) prUrl = (await findPr(repo, issue.number, "open"))?.url;
       const reworks = reworksSinceApproval(issue);
       const last = reworks >= cfg.maxReworks;
       await launch(cfg, repo, issue, "accept", mode, prUrl,
-        `Abnahme-Runde: ${reworks + 1}${last ? " (letzte Runde: keine Rückgabe mehr. Bestanden → accepted, sonst unresolved)" : ""}`);
+        `Abnahme-Runde: ${reworks + 1}${last ? " (letzte Runde: keine Rückgabe mehr. Bestanden → accepted, sonst unresolved)" : ""}${fassung ? `\n${fassung}` : ""}`);
     } else {
-      await launch(cfg, repo, issue, phase, mode, prUrl, undefined, lost);
+      await launch(cfg, repo, issue, phase, mode, prUrl,
+        fassung || undefined, lost);
     }
     slots.free--;
   }
@@ -803,6 +929,7 @@ async function tickRepo(cfg: Config, repo: string, containers: Container[], slot
 
 async function tick(cfg: Config) {
   let containers = await listContainers();
+  const offen = new Set<string>(); // Läufe, deren Auswertung gescheitert ist: Container und Ergebnis bleiben bis zum nächsten Durchlauf stehen
 
   // 1. Beendete Container auswerten, zu lange laufende stoppen und als Fehlschlag erfassen
   for (const c of containers) {
@@ -816,12 +943,13 @@ async function tick(cfg: Config) {
           `Zeitlimit von ${cfg.jobTimeoutMinutes} Minuten überschritten.`);
       }
     } catch (e) {
+      offen.add(c.name);
       log("finish:error", { repo: c.repo, issue: c.issue, error: String(e) });
     }
   }
-  containers = (await listContainers()).filter((c) => c.running);
+  containers = (await listContainers()).filter((c) => c.running || offen.has(c.name));
   const improving = await improveRunning(cfg);
-  const slots = { free: cfg.maxParallel - containers.length - (improving ? 1 : 0) };
+  const slots = { free: cfg.maxParallel - containers.filter((c) => c.running).length - (improving ? 1 : 0) };
 
   // Ein fehlerhaftes Repo darf die anderen nicht blockieren
   for (const repo of cfg.repos) {

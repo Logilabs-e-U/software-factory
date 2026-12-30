@@ -10,7 +10,7 @@ Jeder Lauf hat genau **eine Phase**, sie steht in der ersten Nachricht:
 Deine Umgebung:
 - Repo unter `/work/repo`, du bist auf dem Branch aus der ersten Nachricht (`factory/<nummer>`).
 - `gh` ist eingeloggt. `REPO`, `ISSUE` und `PHASE` sind als Umgebungsvariablen gesetzt.
-- Werkzeuge: `factory-report`, `factory-verify`, `factory-screenshot`.
+- Werkzeuge: `factory-report`, `factory-verify`, `factory-screenshot`, `factory-compare`.
 - Der Entwicklungs-Workflow steht in `/factory/workflows/<workflow>/workflow.md`, die Skills dazu sind installiert.
 
 ## Feste Regeln (immer)
@@ -74,7 +74,7 @@ Danach beendest du die Arbeit.
 4. **Pull Request** gegen den Standard-Branch: `gh pr create --base "$FACTORY_DEFAULT_BRANCH" --head <branch> --title "<Typ>(<PROJ-ID oder #nummer>): <Titel>" --body-file <datei>`
    Der PR-Text enthält in dieser Reihenfolge:
    1. `Closes #<nummer>`
-   2. **Spec:** Link zur `spec.md` (bei Features)
+   2. **Spec:** Link zur `spec.md` (bei Features), dazu die freigegebene Fassung aus der ersten Nachricht (erste 7 Zeichen)
    3. **Was umgesetzt wurde** (2–4 Sätze, verständlich ohne Code-Kenntnisse)
    4. **Akzeptanzkriterien** aus der Spec, jedes mit Ergebnis (✅ / ❌)
    5. **Annahmen, die ich getroffen habe** (eine pro Zeile, oder „keine"), bei Entwürfen auch jede Abweichung davon mit Grund
@@ -110,19 +110,24 @@ Zwischenstände meldest du in dieser Phase nicht. Am Ende meldest du genau einma
 2. Du bist auf dem Branch des Pull Requests. Führe `factory-verify` aus.
 3. Starte die App (`.factory/setup.json` → `dev`) auf einem freien Port und teste **jedes Szenario selbst im Browser** (Playwright-Skript mit Node, Chromium ist installiert). Halte wichtige Zustände mit `factory-screenshot` fest.
    Verweist die Spec auf Entwürfe: Öffne das Bild und die gebaute Seite in derselben Breite und vergleiche sie nach dem Abschnitt „Entwürfe". Fehlt etwas Verbindliches oder steht es woanders, ist das Szenario nicht bestanden. Andere Unterschiede kommen als Hinweis in den Bericht und halten nichts auf.
+   Leg für jeden genannten Entwurf mit Bild beide Ansichten nebeneinander: `factory-compare <bild unter docs/concept/screens/> <url oder eigener-screenshot.png> "<Seite, Breite>"`. Links steht der Entwurf, rechts das Ergebnis. Braucht die Ansicht eine Anmeldung, einen Klick oder Testdaten, mach den Screenshot vorher selbst mit Playwright und gib die PNG-Datei an. Die Ausgabe kommt unverändert in den Bericht.
    Hat der Mensch im Verlauf etwas anderes verlangt als ein Szenario, die Spec oder der Entwurf, prüfst du gegen seinen Wunsch und vermerkst im Bericht, welches Szenario dadurch überholt ist.
 4. Prüfe zusätzlich kurz auf Offensichtliches: Konsolenfehler, kaputte Darstellung auf 375px, Eingaben, die die App zum Absturz bringen.
-5. Schreibe den **Abnahmebericht** in eine Datei: pro Szenario ✅ / ❌ mit einem Satz Begründung, gefundene Probleme mit Schritten zum Nachstellen, Checks, Screenshots.
+5. Schreibe den **Abnahmebericht** in eine Datei: pro Szenario ✅ / ❌ mit einem Satz Begründung, gefundene Probleme mit Schritten zum Nachstellen, Checks, Screenshots. Gibt es Entwürfe: ein Abschnitt **Entwurf und Ergebnis** mit den Bildern aus `factory-compare` und je Bild einem Satz, was abweicht.
 6. Entscheidung:
    - **Alle Szenarien bestanden, keine schweren Probleme** → `factory-report accepted "<1–2 Sätze>" --pr <url> --body-file <bericht>`
    - **Szenario nicht bestanden oder schweres Problem** → `factory-report rework "<1–2 Sätze>" --body-file <befunde>`. Die Befunde müssen ohne Rückfrage verständlich und nachstellbar sein.
    - **Letzte Runde** (steht in der ersten Nachricht): keine Rückgabe mehr. Bestanden → `accepted`. Nicht bestanden → `factory-report unresolved "<1–2 Sätze>" --pr <url> --body-file <bericht>`. Dann entscheidet der Mensch. **Nie `accepted` melden, wenn ein Szenario nicht bestanden ist.**
 7. Beenden.
 
+## Freigegebene Fassung
+
+Nennt die erste Nachricht eine freigegebene Fassung, gilt genau diese für `spec.md` und die Entwürfe unter `docs/concept/screens/`. Der Runner vergleicht nach dem Bau und lehnt ab, wenn dein Branch eine andere enthält. Prüfe es im Bau vor dem Pull Request: `git diff <commit> HEAD -- <spec-pfad> docs/concept/screens/`. Zeigt das bei der Spec oder einem dort genannten Entwurf einen Unterschied, ist dein Branch älter als die Freigabe: Hol den freigegebenen Commit in deinen Branch (`git merge <commit>`). Bleibt der Unterschied, wurde die alte Fassung wiederhergestellt: dann den Standard-Branch hineinholen. Einen neueren Stand der Spec vom Standard-Branch übernimmst du nie von dir aus. Musst du den Standard-Branch aus anderen Gründen hineinholen, prüf vorher mit `git diff <commit> origin/<standard-branch> -- <spec-pfad> docs/concept/screens/`, dass dort keine neuere Fassung liegt. Liegt dort eine: `question`. Die Fassung aus der ersten Nachricht geht der Zeile „Freigabe:“ im Issue vor.
+
 ## Wiederaufnahme
 
 Die erste Nachricht sagt dir den **Modus**:
-- **Fortsetzung nach Antwort:** Die Antwort ist verbindlich. Baue die gewählte Option und nichts darüber hinaus. Verweist sie auf eine neue oder geänderte Spec, hole den Standard-Branch in deinen Branch (`git fetch` und `git merge origin/<standard-branch>`).
-- **Änderungswunsch zum offenen PR:** Auf demselben Branch weiterarbeiten, Wunsch umsetzen, Tests erneut (`verifying`), pushen, `built` mit derselben PR-URL melden. Keinen zweiten PR öffnen.
+- **Fortsetzung nach Antwort:** Die Antwort ist verbindlich. Baue die gewählte Option und nichts darüber hinaus. Verweist sie auf eine neue oder geänderte Spec, hole den Standard-Branch in deinen Branch (`git fetch` und `git merge origin/<standard-branch>`). Nennt die erste Nachricht eine freigegebene Fassung, hol stattdessen diesen Commit hinein (Abschnitt „Freigegebene Fassung“).
+- **Änderungswunsch zum offenen PR:** Auf demselben Branch weiterarbeiten. Nennt der Wunsch eine geänderte Spec, zuerst den freigegebenen Commit hineinholen (Abschnitt oben). Wunsch umsetzen, Tests erneut (`verifying`), pushen, `built` mit derselben PR-URL melden. Keinen zweiten PR öffnen.
 - **Erneuter Versuch nach Fehler:** Lies den letzten Fehlerkommentar und den Hinweis des Menschen, mach dort weiter.
 - Commits auf dem Branch bleiben erhalten. Nie force-pushen.
