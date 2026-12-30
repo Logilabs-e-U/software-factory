@@ -2,7 +2,7 @@
 name: status
 description: Zeigt, was die Software Factory gerade tut und wo sie auf den Nutzer wartet, für ein Projekt oder für alle. Nutze es bei Fragen wie "wie weit ist die Factory" oder "wartet etwas auf mich".
 argument-hint: "[projekt]"
-allowed-tools: Bash(${CLAUDE_PLUGIN_ROOT}/bin/stand.sh:*), Bash(${CLAUDE_PLUGIN_ROOT}/bin/projekte.sh:*)
+allowed-tools: Bash(${CLAUDE_PLUGIN_ROOT}/scripts/stand.sh:*), Bash(${CLAUDE_PLUGIN_ROOT}/scripts/projekte.sh:*)
 user-invocable: true
 ---
 
@@ -13,7 +13,7 @@ Argumente: $ARGUMENTS
 ## Daten (beim Aufruf geholt)
 Ohne Projekt gilt das Projekt der Session, sonst alle Projekte.
 ```
-!`${CLAUDE_PLUGIN_ROOT}/bin/stand.sh $ARGUMENTS`
+!`${CLAUDE_PLUGIN_ROOT}/scripts/stand.sh $ARGUMENTS`
 ```
 Je offener Aufgabe: Nummer, Titel, Zustand (das Label `factory:<zustand>`), Link, Pull Request der Aufgabe, letzte Meldung der Factory. Steht beim Zustand `keines`, hat die Factory die Aufgabe noch nicht gesehen: unter einer Minute normal, länger heißt, das Projekt ist nicht angebunden oder der Runner steht.
 
@@ -24,7 +24,7 @@ Steht dort statt Daten eine Fehlermeldung:
 - `NICHT-LESBAR`: Das Repo hängt nicht an dieser Cloud-Session. Mit dem Werkzeug `add_repo` anhängen (der Nutzer bestätigt das), dann das Skript selbst aufrufen.
 - Eine Meldung zur Berechtigung oder gar keine Ausgabe: das Skript selbst aufrufen, genau so, ohne Pipe oder Umleitung.
 - Zeile `QUELLE: factory.json`: Die Liste kommt aus der festen Liste im Plugin und kann unvollständig sein. In einem Halbsatz erwähnen.
-Skript für den Notfall: `${CLAUDE_PLUGIN_ROOT}/bin/stand.sh [projekt]`
+Skript für den Notfall: `${CLAUDE_PLUGIN_ROOT}/scripts/stand.sh [projekt]`
 
 ## Zustände
 | Label | Bedeutung | Wer ist dran |

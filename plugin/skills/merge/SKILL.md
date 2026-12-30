@@ -2,7 +2,7 @@
 name: merge
 description: Führt einen von der Software Factory abgenommenen Pull Request zusammen. Nur auf Aufruf durch den Nutzer.
 argument-hint: "[projekt] <nummer des pull requests>"
-allowed-tools: Bash(${CLAUDE_PLUGIN_ROOT}/bin/prs.sh:*), Bash(${CLAUDE_PLUGIN_ROOT}/bin/projekte.sh:*), Bash(${CLAUDE_PLUGIN_ROOT}/bin/merge.sh:*)
+allowed-tools: Bash(${CLAUDE_PLUGIN_ROOT}/scripts/prs.sh:*), Bash(${CLAUDE_PLUGIN_ROOT}/scripts/projekte.sh:*), Bash(${CLAUDE_PLUGIN_ROOT}/scripts/merge.sh:*)
 user-invocable: true
 disable-model-invocation: true
 ---
@@ -16,7 +16,7 @@ Der Aufruf dieses Befehls mit einer Nummer ist der Auftrag zum Zusammenführen. 
 ## Daten (beim Aufruf geholt)
 Ohne Projekt gilt das Projekt der Session, sonst alle Projekte.
 ```
-!`${CLAUDE_PLUGIN_ROOT}/bin/prs.sh $ARGUMENTS`
+!`${CLAUDE_PLUGIN_ROOT}/scripts/prs.sh $ARGUMENTS`
 ```
 
 Steht dort statt Daten eine Fehlermeldung:
@@ -24,7 +24,7 @@ Steht dort statt Daten eine Fehlermeldung:
 - `NICHT-LESBAR`: Das Repo hängt nicht an dieser Cloud-Session. Mit dem Werkzeug `add_repo` anhängen (der Nutzer bestätigt das), dann das Skript selbst aufrufen.
 - Eine Meldung zur Berechtigung oder gar keine Ausgabe: das Skript selbst aufrufen, genau so, ohne Pipe oder Umleitung.
 - Zeile `QUELLE: factory.json`: Die Liste kommt aus der festen Liste im Plugin und kann unvollständig sein. In einem Halbsatz erwähnen.
-Skript für den Notfall: `${CLAUDE_PLUGIN_ROOT}/bin/prs.sh [projekt] [nummer]`
+Skript für den Notfall: `${CLAUDE_PLUGIN_ROOT}/scripts/prs.sh [projekt] [nummer]`
 
 Zeigen die Daten mehr als ein Projekt und ist nicht klar, in welchem der Pull Request liegt: fragen.
 
@@ -38,7 +38,7 @@ Zeigen die Daten mehr als ein Projekt und ist nicht klar, in welchem der Pull Re
    - Die zugehörige Aufgabe steht auf `factory:review`. Bei `factory:accepting` läuft die Abnahme noch, bei `factory:working` baut die Factory noch.
    - Die letzte Meldung der Factory nennt keine offenen Punkte aus der Abnahme. Gibt es welche, zeig sie wörtlich und frag, ob trotzdem zusammengeführt werden soll.
    - `zusammenfuehrbar` ist nicht `false`. Bei `false` gibt es einen Konflikt mit `main`: nicht zusammenführen, dem Nutzer `/factory:review` für einen Änderungswunsch an die Factory nennen.
-3. **Zusammenführen:** genau dieser eine Aufruf, ohne Pipe oder zweiten Befehl: `${CLAUDE_PLUGIN_ROOT}/bin/merge.sh <besitzer>/<repo> <nummer>`. Das Skript prüft Branch, Entwurf, Zustand `factory:review` und Konflikte noch einmal selbst und führt nur den geprüften Stand zusammen. Es meldet `ZUSAMMENGEFUEHRT: …` oder `NICHT-ZUSAMMENGEFUEHRT: <grund>`. Den Grund wörtlich weitergeben, nicht mit `gh` umgehen.
+3. **Zusammenführen:** genau dieser eine Aufruf, ohne Pipe oder zweiten Befehl: `${CLAUDE_PLUGIN_ROOT}/scripts/merge.sh <besitzer>/<repo> <nummer>`. Das Skript prüft Branch, Entwurf, Zustand `factory:review` und Konflikte noch einmal selbst und führt nur den geprüften Stand zusammen. Es meldet `ZUSAMMENGEFUEHRT: …` oder `NICHT-ZUSAMMENGEFUEHRT: <grund>`. Den Grund wörtlich weitergeben, nicht mit `gh` umgehen.
 4. **Rückmeldung:** was zusammengeführt wurde, Link, und dass die Factory die Aufgabe innerhalb einer Minute auf „done“ setzt und die Vorschau beendet.
 
 Nur Pull Requests der Factory. Für alles andere auf GitHub verweisen.

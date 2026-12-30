@@ -2,7 +2,7 @@
 name: write-spec
 description: Write a full feature spec in an interview with the user (Grill Me). Saves features/PROJ-X-name/spec.md. Use locally before handing a feature to the Software Factory.
 argument-hint: "[projekt] feature name or PROJ-X ID"
-allowed-tools: Bash(${CLAUDE_PLUGIN_ROOT}/bin/projekte.sh:*), Bash(${CLAUDE_PLUGIN_ROOT}/bin/stand.sh:*)
+allowed-tools: Bash(${CLAUDE_PLUGIN_ROOT}/scripts/projekte.sh:*), Bash(${CLAUDE_PLUGIN_ROOT}/scripts/stand.sh:*)
 user-invocable: true
 disable-model-invocation: true
 ---
@@ -14,7 +14,7 @@ Arguments: $ARGUMENTS
 ## Which project (Projekt bestimmen)
 Projekte der Factory (beim Aufruf geholt; Spalten: Repo, angebunden, offene Aufgaben):
 ```
-!`${CLAUDE_PLUGIN_ROOT}/bin/projekte.sh`
+!`${CLAUDE_PLUGIN_ROOT}/scripts/projekte.sh`
 ```
 Der erste Treffer gilt:
 1. Das **erste Wort** der Argumente ist ein Projekt, wenn es (Groß- und Kleinschreibung egal) der volle Name `besitzer/repo`, der genaue Repo-Name oder ein ganzer Namensteil zwischen Bindestrichen ist, der nicht in jedem Projekt vorkommt (`office` für `logilabs-office`). `PROJ-<zahl>` ist nie ein Projekt. Passt es auf genau ein Projekt, gehört das Wort nicht zum restlichen Text. Passt es auf keines, bleibt es Teil des Textes. Passt es auf mehrere: fragen.

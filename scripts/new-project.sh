@@ -33,7 +33,7 @@ gh repo create "$REPO" $VISIBILITY --clone >/dev/null
 cd "$NAME"
 
 echo "▶ Vorlage einspielen"
-"$ROOT/plugin/bin/vorlage.sh" "$PWD"
+"$ROOT/plugin/scripts/vorlage.sh" "$PWD"
 git add -A
 git -c user.name="$GIT_NAME" -c user.email="$GIT_MAIL" commit -q -m "Projekt aus der Factory-Vorlage angelegt"
 git branch -M main

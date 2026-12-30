@@ -2,7 +2,7 @@
 name: bug
 description: Meldet einen Fehler an ein Projekt der Software Factory. Legt ein GitHub-Issue mit dem Label factory an, die Factory behebt ihn ohne Spec. Nutze es nur, wenn der Nutzer den Befehl aufruft.
 argument-hint: "[projekt] <was falsch ist>"
-allowed-tools: Bash(${CLAUDE_PLUGIN_ROOT}/bin/projekte.sh:*), Bash(${CLAUDE_PLUGIN_ROOT}/bin/stand.sh:*), Bash(${CLAUDE_PLUGIN_ROOT}/bin/aufgabe.sh:*)
+allowed-tools: Bash(${CLAUDE_PLUGIN_ROOT}/scripts/projekte.sh:*), Bash(${CLAUDE_PLUGIN_ROOT}/scripts/stand.sh:*), Bash(${CLAUDE_PLUGIN_ROOT}/scripts/aufgabe.sh:*)
 user-invocable: true
 disable-model-invocation: true
 ---
@@ -16,7 +16,7 @@ Fehler nimmt die Factory ohne Spec an. Neues Verhalten ist kein Fehler: Dafür `
 ## Projekt bestimmen
 Projekte der Factory (beim Aufruf geholt; Spalten: Repo, angebunden, offene Aufgaben):
 ```
-!`${CLAUDE_PLUGIN_ROOT}/bin/projekte.sh`
+!`${CLAUDE_PLUGIN_ROOT}/scripts/projekte.sh`
 ```
 Der erste Treffer gilt:
 1. Das **erste Wort** der Argumente ist ein Projekt, wenn es (Groß- und Kleinschreibung egal) der volle Name `besitzer/repo`, der genaue Repo-Name oder ein ganzer Namensteil zwischen Bindestrichen ist, der nicht in jedem Projekt vorkommt (`office` für `logilabs-office`). `PROJ-<zahl>` ist nie ein Projekt. Passt es auf genau ein Projekt, gehört das Wort nicht zum restlichen Text. Passt es auf keines, bleibt es Teil des Textes. Passt es auf mehrere: fragen.
@@ -34,7 +34,7 @@ Der Rest der Argumente ist die Beschreibung.
    - Was passiert
    - Was stattdessen passieren soll
    Hast du eine Arbeitskopie, darfst du die Stelle im Code suchen und nennen. Den Fehler nicht selbst beheben.
-2. **Doppelte vermeiden:** offene Aufgaben holen mit `${CLAUDE_PLUGIN_ROOT}/bin/stand.sh <projekt>` (genau so, ohne Pipe). Beschreibt eine offene Aufgabe denselben Fehler, zeig sie und frag, ob trotzdem eine neue angelegt werden soll.
+2. **Doppelte vermeiden:** offene Aufgaben holen mit `${CLAUDE_PLUGIN_ROOT}/scripts/stand.sh <projekt>` (genau so, ohne Pipe). Beschreibt eine offene Aufgabe denselben Fehler, zeig sie und frag, ob trotzdem eine neue angelegt werden soll.
 3. **Entwurf zeigen** (Projekt, Titel, Text) und auf das Okay des Nutzers warten.
 4. **Anlegen:**
    - Titel: kurzer Satz, der das falsche Verhalten nennt, ohne „Bug:“ davor
@@ -46,7 +46,7 @@ Der Rest der Argumente ist die Beschreibung.
      **Ist:** …
      **Soll:** …
      ```
-   - Genau dieser eine Aufruf, ohne Pipe, Umleitung, Variable oder zweiten Befehl, sonst fragt Claude Code nach: `${CLAUDE_PLUGIN_ROOT}/bin/aufgabe.sh <besitzer>/<repo> <datei> <titel>`. Der Titel steht in einfachen Anführungszeichen und enthält selbst keine. Das Skript meldet `ANGELEGT: <link>` oder `FEHLER: …`. Einen Fehler wörtlich weitergeben, nicht mit `gh` umgehen.
+   - Genau dieser eine Aufruf, ohne Pipe, Umleitung, Variable oder zweiten Befehl, sonst fragt Claude Code nach: `${CLAUDE_PLUGIN_ROOT}/scripts/aufgabe.sh <besitzer>/<repo> <datei> <titel>`. Der Titel steht in einfachen Anführungszeichen und enthält selbst keine. Das Skript meldet `ANGELEGT: <link>` oder `FEHLER: …`. Einen Fehler wörtlich weitergeben, nicht mit `gh` umgehen.
 5. **Rückmeldung:** Link zum Issue und der Hinweis, dass die Factory es innerhalb einer Minute übernimmt. Stand später mit `/factory:status <projekt>`.
 
 Keine Zugangsdaten, Kundendaten oder echten Belege in den Text schreiben. Das Issue liest ein Job-Container mit Internetzugang.

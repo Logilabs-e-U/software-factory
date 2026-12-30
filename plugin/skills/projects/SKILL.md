@@ -1,7 +1,7 @@
 ---
 name: projects
 description: Zeigt alle Projekte, die an der Software Factory hängen, mit offenen Aufgaben. Nutze es, wenn der Nutzer wissen will, welche Factory-Projekte es gibt.
-allowed-tools: Bash(${CLAUDE_PLUGIN_ROOT}/bin/projekte.sh:*)
+allowed-tools: Bash(${CLAUDE_PLUGIN_ROOT}/scripts/projekte.sh:*)
 user-invocable: true
 disable-model-invocation: true
 ---
@@ -10,7 +10,7 @@ disable-model-invocation: true
 
 ## Daten (beim Aufruf geholt)
 ```
-!`${CLAUDE_PLUGIN_ROOT}/bin/projekte.sh`
+!`${CLAUDE_PLUGIN_ROOT}/scripts/projekte.sh`
 ```
 Spalten: Repo, angebunden (`ja`, `nein`, `nicht-lesbar`), offene Aufgaben.
 
@@ -25,6 +25,6 @@ Steht dort statt Daten eine Fehlermeldung:
 - `NICHT-LESBAR`: Das Repo hängt nicht an dieser Cloud-Session. Mit dem Werkzeug `add_repo` anhängen (der Nutzer bestätigt das), dann das Skript selbst aufrufen.
 - Eine Meldung zur Berechtigung oder gar keine Ausgabe: das Skript selbst aufrufen, genau so, ohne Pipe oder Umleitung.
 - Zeile `QUELLE: factory.json`: Die Liste kommt aus der festen Liste im Plugin und kann unvollständig sein. In einem Halbsatz erwähnen.
-Skript für den Notfall: `${CLAUDE_PLUGIN_ROOT}/bin/projekte.sh`
+Skript für den Notfall: `${CLAUDE_PLUGIN_ROOT}/scripts/projekte.sh`
 
 Schließe mit einer Zeile, wie man ein Projekt anspricht: `/factory:status <projekt>`, `/factory:review <projekt>`, `/factory:bug <projekt> <was falsch ist>`, `/factory:to-factory <projekt> PROJ-X`.

@@ -2,7 +2,7 @@
 name: init
 description: Initialize a new Software Factory project. Reads docs/briefing.md, interviews the user, writes PRD, stack decision, design system and feature map, then scaffolds the chosen stack and fills .factory/setup.json. Run once at the very start.
 argument-hint: "optional: what you want to build"
-allowed-tools: Bash(${CLAUDE_PLUGIN_ROOT}/bin/vorlage.sh:*)
+allowed-tools: Bash(${CLAUDE_PLUGIN_ROOT}/scripts/vorlage.sh:*)
 user-invocable: true
 disable-model-invocation: true
 ---
@@ -27,7 +27,7 @@ Interview the user until you reach a **complete shared understanding**:
 3. Write everything in the language of the briefing / the user (German by default).
 
 ## Create the project repo (only when step 0 found no project)
-The project template ships with this plugin. `${CLAUDE_PLUGIN_ROOT}/bin/vorlage.sh <folder>` copies it into a folder and never overwrites an existing file. Call it exactly like that, without pipes or redirects, so it runs without a permission prompt. The owner of new repos is `organisation` in `${CLAUDE_PLUGIN_ROOT}/factory.json`.
+The project template ships with this plugin. `${CLAUDE_PLUGIN_ROOT}/scripts/vorlage.sh <folder>` copies it into a folder and never overwrites an existing file. Call it exactly like that, without pipes or redirects, so it runs without a permission prompt. The owner of new repos is `organisation` in `${CLAUDE_PLUGIN_ROOT}/factory.json`.
 
 Choose the case by what the user wants, not by the state of the folder:
 - The working directory is a git repository (`git remote get-url origin` works): ask one question, "Soll dieses Repo `<owner>/<name>` an die Factory, oder willst du ein neues Projekt anlegen?" Recommend "dieses Repo" only if it is empty or the user named it; otherwise recommend "neu".
@@ -36,7 +36,7 @@ Choose the case by what the user wants, not by the state of the folder:
 
 **Case A: this repo joins the factory** (a fresh empty repo, or an existing codebase).
 1. Tell the user you will add the factory files to this repo and wait for the okay.
-2. Run `${CLAUDE_PLUGIN_ROOT}/bin/vorlage.sh <absolute path of the working directory>` and report which files are new and which already existed (those stay untouched; mention `README.md` and `CLAUDE.md` specifically if they existed, and merge the factory section of the template's `CLAUDE.md` into the existing one by hand).
+2. Run `${CLAUDE_PLUGIN_ROOT}/scripts/vorlage.sh <absolute path of the working directory>` and report which files are new and which already existed (those stay untouched; mention `README.md` and `CLAUDE.md` specifically if they existed, and merge the factory section of the template's `CLAUDE.md` into the existing one by hand).
 3. Continue with "Before Starting", step 1.
 
 **Case B: new project.**
@@ -45,7 +45,7 @@ Choose the case by what the user wants, not by the state of the folder:
 3. Create the empty repo:
    - Local session: `gh api orgs/<organisation>/repos -f name=<name> -F private=true --jq .full_name`, then `gh repo clone <organisation>/<name>`.
    - Claude Code cloud session: `gh` cannot create repositories there. Use the tool that offers the user a new repository (`offer_new_repository`, with the name and the organisation as owner), end your turn, and continue when the user's message names the created repo. Attach and clone it as that message or `add_repo` describes.
-4. Run `${CLAUDE_PLUGIN_ROOT}/bin/vorlage.sh <absolute path of the clone>`.
+4. Run `${CLAUDE_PLUGIN_ROOT}/scripts/vorlage.sh <absolute path of the clone>`.
 5. In the clone: commit everything as "Projekt aus der Factory-Vorlage angelegt" and push to the default branch. This first push needs no extra question; the user approved it in step 2.
 6. Work in that folder from here on and tell the user where it is. Continue with "Before Starting", step 1.
 
