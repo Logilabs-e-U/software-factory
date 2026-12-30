@@ -9,7 +9,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
   buildPrompt, caddyConfig, humanCommentsSinceFactory, lastFactoryMarker, readJobFile, redact,
-  canAnswer, freigabeOf, isOwnTask, istJa, specPathOf, tick, loginProblem, reworksSinceApproval, setFactoryLogin, setFormerLogins, triggerOf, writeJobFile, type Config,
+  canAnswer, freigabeOf, isOwnTask, istJa, melde, specPathOf, TESTSTAND, tick, vorgaengerVon, loginProblem, reworksSinceApproval, setFactoryLogin, setFormerLogins, triggerOf, writeJobFile, type Config,
 } from "./main.ts";
 import { createTaskSource, githubIssues, stageOf } from "./tasks.ts";
 
@@ -298,6 +298,7 @@ let prFiles = "src/app/page.tsx\n";
     if (cmd[0] === "gh" && cmd[1] === "issue" && cmd[2] === "view") out = JSON.stringify(issue([]));
     if (cmd[0] === "gh" && cmd[1] === "api" && String(cmd[2]).includes("/git/ref/heads/")) out = headSha + "\n";
     if (cmd[0] === "gh" && cmd[1] === "pr" && cmd[2] === "diff") out = prFiles;
+    if (cmd[0] === "gh" && String(cmd[2]).includes("/contents/")) out = String(cmd[2]).endsWith(headSha) ? "blob-branch" : "blob-standard";
     return {
       stdout: new Blob([out]).stream(), stderr: new Blob([""]).stream(), kill() {},
       exited: (async () => { if (opts.stdin instanceof Blob) call.stdin = await opts.stdin.text(); return 0; })(),
@@ -581,4 +582,145 @@ test("Nach dem Ja auf einen Änderungswunsch bleiben offener PR und Wunsch im Au
 test("Umbenannter Spec-Ordner: Frage nach dem Pfad, ohne Ja/Nein", async () => {
   const r = await durchlauf(platz(), { stage: "failed", branch: true, umbenannt: true, comments: [c("alex", "<!-- software-factory:failed:build -->\nF"), c("alex", "nochmal")] });
   assert.ok(!r.gestartet); assert.ok(r.kommentar?.includes("Spec: features/<ordner>/spec.md")); assert.ok(!r.kommentar?.includes("nur mit `ja`"));
+});
+
+// ---------- Reihenfolge und Teststand ----------
+
+/** Kleines nachgestelltes GitHub mit Zustand: Aufgaben, Pull Requests, Branches. */
+function welt(config: Config, o: { teststand?: boolean } = {}) {
+  config.repos = ["a/b"]; if (o.teststand !== false) config.teststand = ["a/b"];
+  const w = {
+    issues: new Map<number, any>(), prs: [] as any[], branches: { main: "m1" } as Record<string, string>,
+    ahead: 1, konfliktMain: false, containers: [] as any[], log: [] as string[],
+    issue(n: number, stage: string, body = "B", comments: any[] = []) {
+      w.issues.set(n, { number: n, title: `T${n}`, body, url: `u/${n}`, state: "open", author: { login: "alex" }, comments, labels: [{ name: "factory" }, ...(stage ? [{ name: `factory:${stage}` }] : [])] }); return w;
+    },
+    pr(n: number, head: string, base: string, x: any = {}) { w.prs.push({ number: n, url: `https://x/pull/${n}`, title: `P${n}`, head, baseRefName: base, headRefOid: `sha-${head}`, mergeable: "MERGEABLE", state: "open", body: "", ...x }); return w; },
+    stage: (n: number) => w.issues.get(n).labels.map((l: any) => l.name).find((l: string) => l.startsWith("factory:"))?.slice(8),
+    prompt: (n: number) => readFileSync(join(config.dataDir, "jobs", `a__b__${n}`, "prompt.md"), "utf8"),
+    state: (n: number, s: any) => { mkdirSync(join(config.dataDir, "state"), { recursive: true }); writeFileSync(join(config.dataDir, "state", `a__b__${n}.json`), JSON.stringify(s)); return w; },
+    async tick() {
+      calls.length = 0;
+      ghFake = (a) => {
+        const u = a.join(" "), arg = (n: string) => a[a.indexOf(n) + 1];
+        if (a[0] === "docker") return undefined;
+        if (u.startsWith("issue list")) return { ok: JSON.stringify([...w.issues.values()].filter((i) => i.state === arg("--state") && i.labels.some((l: any) => l.name === arg("--label")))) };
+        if (u.startsWith("issue edit")) { const i = w.issues.get(Number(a[2])); const weg = a.filter((_, k) => a[k - 1] === "--remove-label"); i.labels = i.labels.filter((l: any) => !weg.includes(l.name)).concat({ name: arg("--add-label") }); return { ok: "" }; }
+        if (u.startsWith("issue comment")) { w.log.push(`kommentar ${a[2]}`); return { ok: "" }; }
+        if (u.startsWith("issue close")) { w.issues.get(Number(a[2])).state = "closed"; return { ok: "" }; }
+        if (u.startsWith("pr list")) return { ok: JSON.stringify(w.prs.filter((p) => p.head === arg("--head") && (!a.includes("--base") || p.baseRefName === arg("--base")) && p.state === arg("--state"))) };
+        if (u.startsWith("pr create")) { w.pr(99, arg("--head"), arg("--base")); return { ok: "https://x/pull/99\n" }; }
+        if (u.startsWith("pr edit")) { w.log.push("pr-edit"); return { ok: "" }; }
+        if (u.includes("/merge ") && u.includes("PUT")) { const p = w.prs.find((p) => u.includes(`pulls/${p.number}/merge`)); w.log.push(`merge ${p.number} ${u.match(/sha=(\S+)/)![1]}`); p.state = "merged"; return { ok: "" }; }
+        if (u.includes("/git/refs")) { w.branches[TESTSTAND] = "t1"; w.log.push("teststand angelegt"); return { ok: "" }; }
+        if (u.includes("/merges")) { w.log.push("auffrischen"); return w.konfliktMain ? { err: "Merge conflict (HTTP 409)" } : { ok: "" }; }
+        if (u.includes("/compare/")) return { ok: String(w.ahead) };
+        const ref = u.match(/git\/ref\/heads\/(\S+)/);
+        if (ref) return w.branches[ref[1]] ? { ok: w.branches[ref[1]] } : { err: "HTTP 404" };
+        if (u.includes("repos/a/b --jq")) return { ok: "main" };
+        return { ok: "" };
+      };
+      try { await tick(config); } finally { ghFake = null; }
+      const laeufe = calls.filter((x) => x.cmd[0] === "docker" && x.cmd[1] === "run" && x.cmd.includes("software-factory=1"));
+      return { gestartet: laeufe.map((x) => Number(x.cmd.find((y) => y.startsWith("ISSUE="))!.slice(6))), base: laeufe[0]?.cmd.find((y) => y.startsWith("BASE="))?.slice(5), texte: calls.map((x) => x.stdin).join("\n") };
+    },
+  };
+  return w;
+}
+
+test("Nach: wird nur als eigene Zeile gelesen", () => {
+  assert.deepEqual(vorgaengerVon({ ...issue([]), body: "Spec: x\nNach: #4, #5\n\nNach: Belieben #6" }), [4, 5]);
+  assert.deepEqual(vorgaengerVon({ ...issue([]), body: "Nach: #7" }), []); // sich selbst
+});
+
+test("Kette: das zweite Feature wartet, bis das erste im Teststand ist, und baut dann darauf auf", async () => {
+  const w = welt(cfg({ maxParallel: 2 })).issue(1, "new").issue(2, "new", "Nach: #1");
+  let r = await w.tick();
+  assert.deepEqual(r.gestartet, [1]); assert.equal(r.base, TESTSTAND); assert.ok(w.log.includes("teststand angelegt"));
+  w.issue(1, "review").pr(10, "factory/1", TESTSTAND).state(1, { bestanden: "sha-factory/1" });
+  r = await w.tick();
+  assert.ok(w.log.includes("merge 10 sha-factory/1")); assert.equal(w.stage(1), "staged");
+  assert.ok(w.prs.some((p) => p.head === TESTSTAND && p.baseRefName === "main"));
+  assert.deepEqual(r.gestartet, [2]);
+});
+
+test("Ohne Teststand wartet die Kette auf das Zusammenführen durch den Menschen und mergt nie selbst", async () => {
+  const w = welt(cfg({ maxParallel: 2 }), { teststand: false }).issue(1, "review").issue(2, "new", "Nach: #1").pr(10, "factory/1", "main").state(1, { bestanden: "sha-factory/1" });
+  let r = await w.tick();
+  assert.deepEqual(r.gestartet, []); assert.ok(!w.log.some((x) => x.startsWith("merge")));
+  w.prs[0].state = "merged"; w.issues.get(1).state = "closed";
+  r = await w.tick();
+  assert.deepEqual(r.gestartet, [2]); assert.equal(w.stage(1), "done"); assert.equal(r.base, "");
+});
+
+test("In den Teststand kommt nur der geprüfte Stand ohne offene Wünsche", async () => {
+  const faelle: [string, any, any, any[]][] = [
+    ["nicht bestanden", {}, {}, []],
+    ["neuer Commit nach der Abnahme", { bestanden: "alt" }, {}, []],
+    ["Pull Request geht in den Hauptstand", { bestanden: "sha-factory/1" }, { base: "main" }, []],
+    ["GitHub rechnet noch", { bestanden: "sha-factory/1" }, { mergeable: "UNKNOWN" }, []],
+    ["Änderungswunsch offen", { bestanden: "sha-factory/1" }, {}, [c("alex", "<!-- software-factory:review:accept -->\nok"), c("alex", "Button blau")]],
+  ];
+  for (const [name, state, x, comments] of faelle) {
+    const w = welt(cfg()).issue(1, "review", "B", comments).pr(10, "factory/1", x.base ?? TESTSTAND, x.mergeable ? { mergeable: x.mergeable } : {}).state(1, state);
+    await w.tick();
+    assert.ok(!w.log.some((l) => l.startsWith("merge")), name);
+  }
+});
+
+test("Konflikt mit dem Teststand: zweimal nacharbeiten, dann entscheidet der Mensch", async () => {
+  for (const [konflikte, stage] of [[0, "working"], [2, "review"]] as const) {
+    const w = welt(cfg()).issue(1, "review").pr(10, "factory/1", TESTSTAND, { mergeable: "CONFLICTING" }).state(1, { bestanden: "sha-factory/1", konflikte });
+    await w.tick();
+    assert.equal(w.stage(1), stage); assert.ok(!w.log.some((l) => l.startsWith("merge")));
+  }
+});
+
+test("Rückfrage oder Fehlschlag beim Vorgänger hält die Kette an, andere Aufgaben laufen weiter", async () => {
+  for (const s of ["question", "failed", "rejected"]) {
+    const w = welt(cfg({ maxParallel: 3 })).issue(1, s).issue(2, "new", "Nach: #1").issue(3, "new", "Nach: #2").issue(4, "new");
+    assert.deepEqual((await w.tick()).gestartet, [4], s);
+  }
+});
+
+test("Vorgänger ohne Ergebnis geschlossen: Frage, und erst ein klares Ja startet", async () => {
+  const w = welt(cfg()).issue(1, "failed").issue(2, "new", "Nach: #1"); w.issues.get(1).state = "closed";
+  assert.deepEqual((await w.tick()).gestartet, []); assert.equal(w.stage(2), "question");
+  const frage = c("alex", "<!-- software-factory:question:check -->\nF");
+  w.issues.get(2).comments = [frage, c("alex", "nein, warte")];
+  assert.deepEqual((await w.tick()).gestartet, []);
+  w.issues.get(2).comments = [frage, c("alex", "ja")];
+  assert.deepEqual((await w.tick()).gestartet, [2]);
+});
+
+test("Teststand übernommen: Aufgaben werden geschlossen und fertig", async () => {
+  const w = welt(cfg()).issue(1, "staged").issue(2, "staged"); w.ahead = 0; w.issues.get(2).state = "closed";
+  await w.tick();
+  assert.equal(w.stage(1), "done"); assert.equal(w.issues.get(1).state, "closed"); assert.equal(w.stage(2), "done");
+});
+
+test("Konflikt zwischen Teststand und Hauptstand: der Bau bekommt den Auftrag, ihn zu lösen", async () => {
+  const w = welt(cfg()).issue(1, "approved"); w.branches[TESTSTAND] = "t1"; w.konfliktMain = true;
+  const r = await w.tick();
+  assert.deepEqual(r.gestartet, [1]); assert.ok(w.prompt(1).includes("git merge origin/main"));
+});
+
+test("Fremde Spec aus dem Standard-Branch im Pull Request gilt nicht als Änderung durch den Agent", async () => {
+  const verify = JSON.stringify({ sha: headSha, ok: true, results: [{ name: "lint", exit: 0 }] });
+  prFiles = "features/PROJ-2-y/spec.md\n";
+  ghFake = (a) => a.join(" ").includes("/contents/") ? { ok: "gleich" } : undefined;
+  try {
+    const r = await finishRun("build", { "status.json": '{"status":"accepting","pr":"https://x/pull/1"}', "verify.json": verify, "claude.jsonl": result() });
+    assert.equal(r.metric.status, "accepting");
+  } finally { ghFake = null; prFiles = "src/app/page.tsx\n"; }
+});
+
+test("Meldung geht an die eingestellte Adresse, ohne sie passiert nichts", async () => {
+  const alt = globalThis.fetch, gesendet: any[] = [];
+  globalThis.fetch = (async (u: string, x: any) => { gesendet.push([u, x.body]); return { ok: true }; }) as any;
+  try {
+    delete process.env.MELDUNG_URL; await melde("a/b", "Rückfrage", "T", "L"); assert.equal(gesendet.length, 0);
+    process.env.MELDUNG_URL = "https://hooks.slack.com/services/x"; await melde("a/b", "Rückfrage", "T", "L");
+    assert.ok(JSON.parse(gesendet[0][1]).text.includes("a/b: T"));
+  } finally { delete process.env.MELDUNG_URL; globalThis.fetch = alt; }
 });

@@ -32,8 +32,8 @@ export interface TaskSource {
   login(): Promise<string>;
   /** Offene Aufgaben, die die Factory bearbeiten soll, älteste zuerst, mit Kommentaren */
   listNewTasks(repo: string, label: string): Promise<Task[]>;
-  /** Geschlossene Aufgaben, die noch auf „Review" stehen (nach dem Merge wird daraus „Fertig") */
-  listClosedInReview(repo: string): Promise<Task[]>;
+  /** Geschlossene Aufgaben, die noch auf „review" bzw. „staged" stehen (nach dem Merge wird daraus „Fertig") */
+  listClosedInStage(repo: string, stage: string): Promise<Task[]>;
   getTask(repo: string, n: number): Promise<Task>;
   /** Setzt den Status und entfernt den vorherigen. Aktualisiert `task.labels` mit. */
   setStage(repo: string, task: Task, stage: string): Promise<void>;
@@ -63,8 +63,8 @@ export function githubIssues(gh: GhExec): TaskSource {
       return tasks.sort((a, b) => a.number - b.number);
     },
 
-    async listClosedInReview(repo) {
-      return JSON.parse(await gh(["issue", "list", "-R", repo, "--label", `${STAGE_PREFIX}review`, "--state", "closed",
+    async listClosedInStage(repo, stage) {
+      return JSON.parse(await gh(["issue", "list", "-R", repo, "--label", `${STAGE_PREFIX}${stage}`, "--state", "closed",
         "--json", FIELDS, "--limit", "20"]));
     },
 

@@ -10,6 +10,7 @@ Jeder Lauf hat genau **eine Phase**, sie steht in der ersten Nachricht:
 Deine Umgebung:
 - Repo unter `/work/repo`, du bist auf dem Branch aus der ersten Nachricht (`factory/<nummer>`).
 - `gh` ist eingeloggt. `REPO`, `ISSUE` und `PHASE` sind als Umgebungsvariablen gesetzt.
+- **Standard-Branch** meint in diesem Playbook immer den Branch aus `$FACTORY_DEFAULT_BRANCH`. Hat das Projekt einen Teststand, ist das `factory-teststand`: Dort liegen die schon abgenommenen Features, darauf baust du auf und dorthin geht dein Pull Request.
 - Werkzeuge: `factory-report`, `factory-verify`, `factory-screenshot`, `factory-compare`.
 - Der Entwicklungs-Workflow steht in `/factory/workflows/<workflow>/workflow.md`, die Skills dazu sind installiert.
 
@@ -19,7 +20,7 @@ Deine Umgebung:
 2. **Nie im Chat fragen.** Kein `AskUserQuestion`, kein Plan-Modus, keine Frage, auf die du wartest. Hier antwortet niemand.
 3. **Unklar heißt Rückfrage, nicht raten:** `factory-report question "<was du herausgefunden hast>" --question "<Frage>"`. Nenne die Entscheidung, die du brauchst, und biete **2–3 konkrete Optionen** mit deiner Empfehlung an. Danach beendest du die Arbeit.
 4. **Die Spec ist der Vertrag.** `spec.md` schreibt der Mensch. Du änderst sie nie.
-5. **Nie selbst mergen.** Kein `gh pr merge`, kein Auto-Merge, kein Push auf den Standard-Branch.
+5. **Nie selbst mergen.** Kein `gh pr merge`, kein Auto-Merge, kein Push auf den Standard-Branch, den Teststand oder den Hauptstand. Auch in den Teststand führt nur der Runner zusammen.
 6. **Belege statt Behauptungen.** Vor dem Review läuft `factory-verify` auf dem finalen, gepushten Commit. Bei sichtbaren Änderungen Screenshots mit `factory-screenshot`.
 7. **Nur aufräumen, was du gestartet hast.** Dev-Server auf freiem Port starten, PID merken, vor dem Ende stoppen. Nie Prozesse per Name beenden.
 8. **Technisch festgefahren heißt `failed`:** drei Fix-Runden am selben Fehler, kaputte Toolchain, Sackgasse → `factory-report failed "<Grund>"` und beenden.

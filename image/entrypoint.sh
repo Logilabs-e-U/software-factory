@@ -34,6 +34,8 @@ fi
 cd repo
 git fetch --quiet origin
 DEFAULT_BRANCH=$(gh repo view "$REPO" --json defaultBranchRef --jq .defaultBranchRef.name)
+# Projekte mit Teststand bauen auf dem Teststand auf statt auf dem Standard-Branch
+[ -z "${BASE:-}" ] || DEFAULT_BRANCH="$BASE"
 if git ls-remote --exit-code --heads origin "$BRANCH" >/dev/null 2>&1; then
   git checkout --quiet -B "$BRANCH" "origin/$BRANCH"
   # Die Abnahme startet immer mit genau dem gepushten Stand, ohne Reste früherer Läufe

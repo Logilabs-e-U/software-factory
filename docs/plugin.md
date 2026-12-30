@@ -12,6 +12,7 @@ Das Plugin bringt die Befehle, mit denen du aus Claude heraus mit der Factory ar
 | `/factory:merge [projekt] <nummer>` | führt einen von der Factory abgenommenen Pull Request zusammen, ohne Umweg über GitHub |
 | `/factory:concept [projekt] [PROJ-X oder Thema]` | erarbeitet das Konzept sichtbar: Varianten im Vergleich, klickbarer Entwurf, Ablaufdiagramme. Hält die Entscheidungen mit Bildern unter `docs/concept/` fest, die Factory baut und prüft danach. Auf der Vorschauseite kannst du direkt kommentieren, daraus werden Änderungen und Abnahmeregeln |
 | `/factory:write-spec [projekt] <feature>` | erarbeitet im Interview die Spec eines Features |
+| `/factory:plan [projekt] [Konzept]` | macht aus einem fertigen Konzept einen Bauplan: erkennt, was gebraucht wird, schneidet Pakete mit Reihenfolge, schreibt die Specs und übergibt sie nach einer Freigabe als Kette |
 | `/factory:to-factory [projekt] PROJ-X` | übergibt eine fertige Spec an die Factory |
 | `/factory:bug [projekt] <was falsch ist>` | meldet einen Fehler, ohne Spec |
 | `/factory:server [zeigen \| parallel 2 \| modell … \| denkstufe … \| aktualisieren]` | Einstellungen der Factory auf dem Server zeigen und ändern. Braucht SSH-Zugang vom eigenen Rechner; in einer Cloud-Session liefert der Befehl die Zeile zum Einfügen auf dem Server |
@@ -33,6 +34,15 @@ Welche Organisation durchsucht wird, steht in `plugin/factory.json`. In Cloud-Se
 
 ## Was eine Übergabe festhält
 `/factory:to-factory` schreibt in die Aufgabe, welche Fassung von Spec und Entwürfen du freigibst (`Freigabe: <commit>`). Ändert sich danach etwas daran, baut die Factory nicht still die neue Fassung, sondern fragt an der Aufgabe nach und verlinkt den Unterschied. Antworte darauf nur mit `ja`, dann gilt genau die gezeigte Fassung. Das gilt auch, wenn du die Spec nach einer Rückfrage selbst geändert hast: Die Factory zeigt dir den Unterschied einmal und wartet auf dein `ja`. Soll die alte Fassung gelten, stell sie im Projekt wieder her und schreib einen kurzen Kommentar. Änderungen an `decisions.md`, `flows.md` und an anderen Features lösen keine Frage aus. Aufgaben ohne diese Zeile (Fehlermeldungen, ältere Übergaben) laufen wie bisher.
+
+## Mehrere Pakete nacheinander
+`/factory:plan` legt je Paket eine Aufgabe an. Die Zeile `Nach: #12` darin heißt: erst beginnen, wenn #12 zusammengeführt ist. Eine Rückfrage oder ein Fehlschlag hält nur die Pakete an, die darauf aufbauen.
+
+**Ohne Teststand** (Vorgabe) wartet jedes Paket, bis du das vorige zusammengeführt hast.
+
+**Mit Teststand** (`/factory:server teststand office an`) führt die Factory bestandene Pakete selbst auf dem Branch `factory-teststand` zusammen und baut dort weiter. Ändern zwei Pakete dieselben Stellen, löst sie das und prüft neu. Der Hauptstand bleibt unberührt, bis du den Pull Request „Teststand übernehmen“ zusammenführst. Bitte normal zusammenführen, nicht mit „Squash“.
+
+**Nachricht aufs Handy** (freiwillig): Steht `MELDUNG_URL` in `/etc/software-factory/secrets.env`, schickt die Factory eine kurze Nachricht, wenn sie auf dich wartet. Es geht eine Slack-Adresse (Incoming Webhook) oder ein eigener ntfy-Server. Die Nachricht enthält Projekt, Titel und Link. Öffentliche ntfy-Themen kann jeder mitlesen, der den Namen kennt.
 
 ## Rückfragen
 

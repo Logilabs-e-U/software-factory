@@ -4,6 +4,7 @@
 #
 #   ./scripts/einstellung.sh zeigen
 #   ./scripts/einstellung.sh setzen <name> <wert> [--trotzdem]
+#   ./scripts/einstellung.sh teststand <besitzer>/<repo> an|aus
 #   ./scripts/einstellung.sh neustart
 #   ./scripts/einstellung.sh aktualisieren
 #
@@ -30,6 +31,7 @@ containerMemory: \(.containerMemory // "3g")
 jobTimeoutMinutes: \(.jobTimeoutMinutes // 90)
 preview.max: \(.preview.max // 0)
 preview.memory: \(.preview.memory // "-")
+teststand: \((.teststand // []) | if length == 0 then "aus" else join(", ") end)
 projekte: \((.repos // []) | join(", "))
 login-der-factory: \(.botLogin // "" | if . == "" then "(eigener Account)" else . end)"' "$CONF"
   local m; m="$(jq -r '.dataDir // "/var/lib/software-factory"' "$CONF")/metrics.jsonl"
@@ -113,6 +115,21 @@ setzen() {
   neustart
 }
 
+teststand() {
+  local repo="${1:-}" wert="${2:-}" tmp name
+  [[ "$wert" =~ ^(an|aus)$ ]] || fail "Aufruf: einstellung.sh teststand <besitzer>/<repo> an|aus"
+  name="$(jq -r --arg r "$repo" '[(.repos // [])[] | select(ascii_downcase == ($r|ascii_downcase))] | first // ""' "$CONF")"
+  [ -n "$name" ] || fail "$repo ist kein Projekt der Factory. Angebunden: $(jq -r '(.repos // []) | join(", ")' "$CONF")"
+  tmp="$(mktemp "$(dirname "$CONF")/.config.XXXXXX")"
+  jq --arg r "$name" --arg w "$wert" '.teststand = ((.teststand // []) - [$r] + (if $w == "an" then [$r] else [] end))' "$CONF" > "$tmp" || { rm -f -- "${tmp:?}"; fail "Konfiguration nicht lesbar."; }
+  cp -p "$CONF" "$CONF.vorher"
+  chmod --reference="$CONF" "$tmp" 2>/dev/null || chmod 600 "$tmp"
+  chown --reference="$CONF" "$tmp" 2>/dev/null || true
+  mv "$tmp" "$CONF"
+  echo "GEAENDERT: Teststand für $name ist $wert (vorherige Fassung: $CONF.vorher)"
+  neustart
+}
+
 aktualisieren() {
   local n; n="$(laeufe)"
   [ "$n" = "0" ] || fail "$n Lauf/Läufe arbeiten noch. Erst aktualisieren, wenn nichts läuft."
@@ -129,7 +146,8 @@ aktualisieren() {
 case "${1:-}" in
   zeigen) zeigen ;;
   setzen) shift; setzen "$@" ;;
+  teststand) shift; teststand "$@" ;;
   neustart) neustart ;;
   aktualisieren) aktualisieren ;;
-  *) fail "Aufruf: einstellung.sh zeigen | setzen <name> <wert> | neustart | aktualisieren" ;;
+  *) fail "Aufruf: einstellung.sh zeigen | setzen <name> <wert> | teststand <repo> an|aus | neustart | aktualisieren" ;;
 esac

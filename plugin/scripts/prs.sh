@@ -20,7 +20,7 @@ while IFS=$'\t' read -r nr branch entwurf url titel; do
   echo "link: $url"
   echo "branch: $branch"
   echo "entwurf: $entwurf"
-  gh api "repos/$R/pulls/$nr" --jq '"umfang: \(.changed_files) Dateien, +\(.additions) -\(.deletions)\nzusammenfuehrbar: \(.mergeable // "noch unbekannt") (\(.mergeable_state))"' 2>/dev/null || echo "umfang: nicht lesbar"
+  gh api "repos/$R/pulls/$nr" --jq '"ziel: \(.base.ref)\numfang: \(.changed_files) Dateien, +\(.additions) -\(.deletions)\nzusammenfuehrbar: \(.mergeable // "noch unbekannt") (\(.mergeable_state))"' 2>/dev/null || echo "umfang: nicht lesbar"
   echo "dateien:"
   gh api "repos/$R/pulls/$nr/files?per_page=100" --jq '.[] | "  \(.status) \(.filename)"' 2>/dev/null | head -60
   case "$branch" in
@@ -32,6 +32,9 @@ while IFS=$'\t' read -r nr branch entwurf url titel; do
       gh api "repos/$R/issues/$a/comments?per_page=100" \
         --jq '[.[] | select(.body|contains("<!-- software-factory:"))] | last | if . then "\(.created_at)\n\(.body[0:20000])\(if (.body|length) > 20000 then "\n(gekürzt, Rest am Issue)" else "" end)" else "keine" end' 2>/dev/null || echo "nicht lesbar"
       ;;
+    factory-teststand)
+      echo "aufgabe: Teststand (mehrere abgenommene Features zusammen)"
+      gh api "repos/$R/pulls/$nr" --jq '.body[0:6000]' 2>/dev/null || echo "nicht lesbar" ;;
     *) echo "aufgabe: keine (nicht von der Factory)" ;;
   esac
   echo

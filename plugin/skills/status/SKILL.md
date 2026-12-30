@@ -39,9 +39,12 @@ Skript für den Notfall: `${CLAUDE_PLUGIN_ROOT}/scripts/stand.sh [projekt]`
 | `factory:review` | Pull Request liegt zur Prüfung bereit | **Nutzer** |
 | `factory:rejected` | abgelehnt, Grund steht im Kommentar | **Nutzer** |
 | `factory:failed` | Lauf gescheitert, Grund steht im Kommentar | **Nutzer** |
+| `factory:staged` | bestanden, im Teststand, wartet auf den Pull Request „Teststand übernehmen“ | **Nutzer**, sobald die Kette fertig ist |
 | `factory:done` | erledigt | niemand |
 
-Bleibt eine Aufgabe auf `factory:new`, obwohl die Factory sonst nichts bearbeitet, wurde sie vermutlich unter dem Bot-Account der Factory angelegt. Solche Aufgaben startet die Factory nicht. Sag das dem Nutzer.
+Steht bei einer Aufgabe `baut-auf: #<nummer>` und sie ist auf `keines` oder `factory:new`, wartet sie auf diese Vorgänger. Das ist normal. Steht ein Vorgänger auf Rückfrage, Fehlschlag, Ablehnung oder Review, sag, dass die Kette deshalb steht und was der Nutzer tun muss.
+
+Bleibt eine andere Aufgabe auf `factory:new`, obwohl die Factory sonst nichts bearbeitet, wurde sie vermutlich unter dem Bot-Account der Factory angelegt. Solche Aufgaben startet die Factory nicht. Sag das dem Nutzer.
 
 ## Ausgabe
 Zuerst, was auf den Nutzer wartet: Aufgabe, Projekt, in einem Satz was die Factory will (Frage wörtlich, oder Link zum PR), Link. Danach, was die Factory gerade selbst bearbeitet. Gibt es nichts, sag das in einem Satz. Wartet ein Pull Request, verweise auf `/factory:review <projekt>`.

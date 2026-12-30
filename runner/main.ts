@@ -44,6 +44,11 @@ export type Config = {
   factoryRepo?: string;
   /** Verbesserungs-Lauf automatisch alle X Tage (zusätzlich zu `factory-improve`). Standard: aus */
   improve?: { everyDays?: number };
+  /**
+   * Repos mit Teststand: Bestandene Features führt die Factory selbst auf dem Branch `factory-teststand` zusammen und baut
+   * dort weiter. In den Standard-Branch kommt alles nur über einen Pull Request, den der Mensch zusammenführt.
+   */
+  teststand?: string[];
   /** Vorschau pro PR mit Passwortschutz (Nutzer "factory"). Mit domain über HTTPS, sonst http://<host>:<4000+slot> */
   preview?: { host: string; domain?: string; password: string; max?: number; memory?: string };
 };
@@ -64,6 +69,7 @@ const STATUS: Record<string, { name: string; color: string; description: string 
   working: { name: "In Arbeit", color: "ORANGE", description: "Architektur, Umsetzung, Tests" },
   accepting: { name: "Abnahme", color: "BLUE", description: "Ein unabhängiger Agent testet den Pull Request" },
   review: { name: "Review", color: "PINK", description: "PR und Vorschau sind bereit, du bist dran" },
+  staged: { name: "Im Teststand", color: "GREEN", description: "Bestanden und im Teststand zusammengeführt, noch nicht im Hauptstand" },
   done: { name: "Fertig", color: "GREEN", description: "Gemergt" },
   failed: { name: "Fehlgeschlagen", color: "RED", description: "Technisch hängen geblieben, Kommentar startet neuen Versuch" },
 };
@@ -172,6 +178,10 @@ export function redact(text: string): string {
 type IssueState = { lostRetries?: number; /** Mensch, der die Arbeit an dieser Aufgabe zuletzt ausgelöst hat */ trigger?: string;
   /** Vom Menschen freigegebener Commit des Standard-Branchs. Ersetzt nach einer erneuten Freigabe die Zeile „Freigabe:" der Aufgabe. */
   freigabe?: string;
+  /** Commit, den die laufende Abnahme prüft, und der zuletzt bestandene. Nur genau der kommt in den Teststand. */
+  abnahmeSha?: string; bestanden?: string;
+  /** Wie oft die Factory schon wegen Konflikten mit dem Teststand nacharbeiten musste */ konflikte?: number;
+  /** Vorgänger, der ohne Ergebnis geschlossen wurde. Der Mensch muss entscheiden, ob trotzdem gebaut wird. */ vorgaenger?: number;
   /** Fassung, zu der die Factory gerade um Freigabe bittet */ frage?: string };
 const stateFile = (cfg: Config, repo: string, n: number) => join(cfg.dataDir, "state", `${repo.replace("/", "__")}__${n}.json`);
 function getState(cfg: Config, repo: string, n: number): IssueState {
@@ -336,6 +346,159 @@ async function freigabeGilt(cfg: Config, repo: string, issue: Issue): Promise<bo
   return false;
 }
 
+// ---------- Reihenfolge und Teststand ----------
+// „Nach: #12" in einer Aufgabe heißt: erst beginnen, wenn #12 zusammengeführt ist (in den Teststand oder den Standard-Branch).
+
+export const TESTSTAND = "factory-teststand";
+const mitTeststand = (cfg: Config, repo: string) => (Array.isArray(cfg.teststand) ? cfg.teststand : []).some((r) => r.toLowerCase() === repo.toLowerCase());
+export const vorgaengerVon = (issue: Issue) =>
+  [...issue.body.matchAll(/^Nach:\s*(#\d+(?:\s*,\s*#\d+)*)\s*$/gm)].flatMap((m) => m[1].match(/\d+/g)!.map(Number)).filter((n) => n !== issue.number);
+
+/** Nachricht an den Menschen (Slack-Webhook oder ntfy), wenn die Factory auf ihn wartet. Adresse: MELDUNG_URL in secrets.env. */
+export async function melde(repo: string, was: string, titel: string, link: string) {
+  const url = process.env.MELDUNG_URL?.trim();
+  if (!url) return;
+  const text = `Software Factory: ${was}\n${repo}: ${titel}\n${link}`;
+  try {
+    const slack = /^https:\/\/hooks\.slack\.com\//.test(url);
+    const antwort = await fetch(url, { method: "POST", body: slack ? JSON.stringify({ text }) : text,
+      headers: slack ? { "content-type": "application/json" } : {}, signal: AbortSignal.timeout(10_000) });
+    if (!antwort.ok) log("notify:error", { status: antwort.status });
+  } catch (e) { log("notify:error", { error: (e as Error)?.name ?? "Fehler" }); } // Die Adresse ist geheim und gehört nicht ins Log
+}
+const MELDEN: Record<string, string> = {
+  question: "Rückfrage, bitte antworten", rejected: "Spec abgelehnt, bitte überarbeiten",
+  failed: "Lauf gescheitert, ein Kommentar startet neu", review: "Pull Request wartet auf dich",
+};
+
+/** Darf eine neue Aufgabe beginnen? Fragt nach, wenn ein Vorgänger ohne Ergebnis geschlossen wurde. */
+async function anDerReihe(cfg: Config, repo: string, issue: Issue, issues: Issue[], current: string): Promise<boolean> {
+  const state = getState(cfg, repo, issue.number);
+  if (current === "question") {
+    if (!state.vorgaenger) return true;
+    const antworten = humanCommentsSinceFactory(cfg, issue);
+    if (istJa(antworten[antworten.length - 1]?.body ?? "")) { setState(cfg, repo, issue.number, { ...state, vorgaenger: undefined }); return true; }
+  }
+  for (const n of vorgaengerVon(issue)) {
+    const offen = issues.find((i) => i.number === n);
+    if (offen && stageOf(offen) !== "staged") return false;
+    if (offen || (await findPr(repo, n, "merged"))) continue;
+    await tasks.postComment(repo, issue.number, "question:check",
+      `### ❓ Der Vorgänger #${n} wurde ohne Ergebnis geschlossen\n\nDiese Aufgabe sollte erst danach beginnen.\n\n` +
+      `**Soll die Factory sie trotzdem bauen?**\n\n- **Ja:** antworte hier nur mit \`ja\`.\n- **Nein:** schließ diese Aufgabe.`);
+    setState(cfg, repo, issue.number, { ...state, vorgaenger: n });
+    await tasks.setStage(repo, issue, "question");
+    await syncBoard(cfg, issue.url, "question");
+    await melde(repo, MELDEN.question, issue.title, issue.url);
+    return false;
+  }
+  return true;
+}
+
+/** Teststand anlegen bzw. mit dem Standard-Branch auffrischen. true = Konflikt, den der nächste Bau lösen muss. */
+async function teststandAuffrischen(repo: string): Promise<boolean> {
+  const standard = await defaultBranch(repo);
+  if (!(await branchSha(repo, TESTSTAND))) {
+    const sha = await branchSha(repo, standard);
+    if (!sha) throw new Error("Standard-Branch nicht gefunden");
+    await gh(["api", "-X", "POST", `repos/${repo}/git/refs`, "-f", `ref=refs/heads/${TESTSTAND}`, "-f", `sha=${sha}`]);
+    log("teststand:created", { repo, sha });
+    return false;
+  }
+  try { await gh(["api", "-X", "POST", `repos/${repo}/merges`, "-f", `base=${TESTSTAND}`, "-f", `head=${standard}`]); return false; }
+  catch (e) { if (/HTTP 409|Merge conflict/i.test(String(e))) return true; throw e; }
+}
+
+const labelBereit = new Set<string>();
+/** Projekte, die vor dem Teststand angebunden wurden, haben das Label noch nicht. */
+async function stagedLabel(repo: string) {
+  if (labelBereit.has(repo)) return;
+  await gh(["label", "create", "factory:staged", "-R", repo, "--color", "0E8A16", "--description", "Factory: bestanden, im Teststand", "--force"]);
+  labelBereit.add(repo);
+}
+
+type Pull = { number: number; url: string; title: string; baseRefName: string; headRefOid: string; mergeable: string };
+const pulls = async (repo: string, head: string, state: "open" | "merged"): Promise<Pull[]> =>
+  JSON.parse(await gh(["pr", "list", "-R", repo, "--head", head, "--state", state, "--json", "number,url,title,baseRefName,headRefOid,mergeable"]));
+
+/** Bestandenes Feature in den Teststand übernehmen. Nur der geprüfte Commit, nur ohne offene Wünsche des Menschen. */
+async function inDenTeststand(cfg: Config, repo: string, issue: Issue) {
+  const state = getState(cfg, repo, issue.number);
+  if (!state.bestanden || humanCommentsSinceFactory(cfg, issue).length > 0) return;
+  const pr = (await pulls(repo, `factory/${issue.number}`, "open"))[0];
+  if (!pr || pr.baseRefName !== TESTSTAND) return; // vor dem Einschalten begonnen: führt der Mensch zusammen
+  if (pr.headRefOid !== state.bestanden) {
+    setState(cfg, repo, issue.number, { ...state, bestanden: undefined });
+    await tasks.postComment(repo, issue.number, "review:accept", `### ⚠️ Nach der Abnahme kam noch ein Commit dazu\n\nDer Stand ist nicht mehr der geprüfte, deshalb übernimmt ihn die Factory nicht selbst. Schau ihn dir an: ${pr.url}`);
+    await melde(repo, MELDEN.review, issue.title, pr.url);
+    return;
+  }
+  if (pr.mergeable === "CONFLICTING") {
+    const konflikte = (state.konflikte ?? 0) + 1;
+    if (konflikte > 2) {
+      setState(cfg, repo, issue.number, { ...state, bestanden: undefined });
+      await tasks.postComment(repo, issue.number, "review:accept", `### ⚠️ Wiederholt Konflikte mit dem Teststand\n\nDie Factory versucht es nicht noch einmal von selbst. Ein Kommentar hier startet einen neuen Versuch.`);
+      await melde(repo, MELDEN.review, issue.title, pr.url);
+      return;
+    }
+    await tasks.postComment(repo, issue.number, "rework:accept",
+      `### 🔁 Konflikt mit dem Teststand\n\nDie Abnahme ist bestanden, aber inzwischen ist im Teststand etwas dazugekommen, das dieselben Stellen ändert.\n\n` +
+      `**Zu tun:** \`git fetch\`, \`git merge origin/${TESTSTAND}\`, Konflikte so lösen, dass beide Features funktionieren, Checks laufen lassen, pushen. Sonst nichts ändern.`);
+    setState(cfg, repo, issue.number, { ...state, bestanden: undefined, konflikte });
+    await tasks.setStage(repo, issue, "working");
+    await syncBoard(cfg, issue.url, "working");
+    log("teststand:conflict", { repo, issue: issue.number });
+    return;
+  }
+  if (pr.mergeable !== "MERGEABLE") return; // GitHub rechnet noch
+  await gh(["api", "-X", "PUT", `repos/${repo}/pulls/${pr.number}/merge`, "-f", "merge_method=merge", "-f", `sha=${state.bestanden}`]);
+  log("teststand:merged", { repo, issue: issue.number, sha: state.bestanden });
+}
+
+/** Hält den Pull Request „Teststand → Standard-Branch" aktuell und schließt Aufgaben ab, die im Standard-Branch angekommen sind. */
+async function teststandAbgleichen(cfg: Config, repo: string, issues: Issue[]) {
+  for (const issue of await tasks.listClosedInStage(repo, "staged")) await fertig(cfg, repo, issue);
+  const staged = issues.filter((i) => stageOf(i) === "staged");
+  if (staged.length === 0) return;
+
+  for (const issue of staged) {
+    if (humanCommentsSinceFactory(cfg, issue).length === 0) continue;
+    await tasks.postComment(repo, issue.number, "staged:accept", `Dieses Feature ist schon im Teststand. Melde Fehler oder Änderungen bitte als neue Aufgabe mit \`/factory:bug\`, die Factory baut sie auf dem Teststand.`);
+  }
+
+  const standard = await defaultBranch(repo);
+  const voraus = Number((await gh(["api", `repos/${repo}/compare/${standard}...${TESTSTAND}`, "--jq", ".ahead_by"])).trim());
+  if (voraus === 0) {
+    for (const issue of staged) { await gh(["issue", "close", String(issue.number), "-R", repo]); await fertig(cfg, repo, issue); }
+    return;
+  }
+  const liste = staged.map((i) => `- Closes #${i.number}: ${i.title}`).join("\n");
+  const text = `${MARK}teststand -->\n## Teststand übernehmen\n\nDiese Aufgaben sind einzeln abgenommen und im Teststand zusammengeführt:\n\n${liste}\n\n` +
+    `Probier sie zusammen in der Vorschau aus. Führst du diesen Pull Request zusammen, sind sie im Hauptstand. **Bitte normal zusammenführen („Create a merge commit“), nicht mit „Squash“.**\n\n_Die Factory hält diese Liste aktuell und führt diesen Pull Request nie selbst zusammen._`;
+  const titel = `Teststand übernehmen: ${staged.length} ${staged.length === 1 ? "Aufgabe" : "Aufgaben"}`;
+  const pr = JSON.parse(await gh(["pr", "list", "-R", repo, "--head", TESTSTAND, "--base", standard, "--state", "open", "--json", "number,url,body"]))[0];
+  if (!pr) {
+    const url = (await gh(["pr", "create", "-R", repo, "--head", TESTSTAND, "--base", standard, "--title", titel, "--body-file", "-"], text)).trim();
+    log("teststand:pr", { repo, url });
+    await melde(repo, "Teststand bereit zum Ausprobieren", titel, url);
+  } else if (!String(pr.body).replace(/\r/g, "").includes(liste + "\n")) {
+    await gh(["pr", "edit", String(pr.number), "-R", repo, "--title", titel, "--body-file", "-"], text);
+  }
+}
+
+/** Aufgabe ist im Standard-Branch: Status setzen und alles dazu aufräumen. */
+async function fertig(cfg: Config, repo: string, issue: Issue) {
+  await tasks.setStage(repo, issue, "done");
+  await syncBoard(cfg, issue.url, "done");
+  aufraeumen(cfg, repo, issue.number);
+  rmSync(stateFile(cfg, repo, issue.number), { force: true });
+  log("job:done", { repo, issue: issue.number });
+}
+function aufraeumen(cfg: Config, repo: string, n: number) {
+  rmSync(jobDir(cfg, repo, n), { recursive: true, force: true });
+  rmSync(scenarioDir(cfg, repo, n), { recursive: true, force: true });
+}
+
 // ---------- Board (GitHub Projects, optional) ----------
 // Spalten = Standardfeld "Status" des Boards. Zusatzfeld "Schritt" zeigt bei "In Arbeit" den genauen Schritt.
 
@@ -433,7 +596,7 @@ export function buildPrompt(cfg: Config, repo: string, issue: Issue, phase: Phas
       (prUrl ? `. Es gibt schon einen offenen PR ${prUrl}: auf demselben Branch weiterarbeiten, keinen neuen PR öffnen. Noch nicht umgesetzte Änderungswünsche und Befunde aus früheren Kommentaren gelten weiter.` : ""),
     "change-request": `Änderungswunsch zum offenen PR ${prUrl ?? ""} (siehe letzte Kommentare). Arbeite auf demselben Branch weiter, keinen neuen PR öffnen.`,
     retry: "Erneuter Versuch nach einem Fehler (siehe letzte Kommentare für Hinweise)",
-    rework: `Rückgabe aus der Abnahme: Behebe die Befunde aus dem letzten Kommentar „Abnahme nicht bestanden" am offenen PR ${prUrl ?? ""}.`,
+    rework: `Rückgabe aus der Abnahme: Behebe die Befunde aus dem letzten Kommentar der Factory am offenen PR ${prUrl ?? ""}.`,
   };
   // Kommentare von nicht berechtigten Personen bekommt der Agent nicht zu sehen
   const comments = issue.comments.map((c) => {
@@ -507,6 +670,9 @@ async function launch(cfg: Config, repo: string, issue: Issue, phase: Phase, mod
     await tasks.postComment(repo, issue.number, "claimed",
       `🏭 Die Factory hat das Issue übernommen und prüft es jetzt. Den Fortschritt siehst du am Status (Label bzw. Board).`);
   }
+  if (phase === "accept" && mitTeststand(cfg, repo)) {
+    setState(cfg, repo, issue.number, { ...getState(cfg, repo, issue.number), abnahmeSha: (await branchSha(repo, `factory/${issue.number}`)) ?? undefined, bestanden: undefined });
+  }
   const status = phase === "check" ? "checking" : phase === "build" ? "working" : "accepting";
   // Testszenarien liegen außerhalb des Repos: Prüfung schreibt sie, Abnahme liest sie, der Bau sieht sie nie
   const scen = scenarioDir(cfg, repo, issue.number);
@@ -524,7 +690,7 @@ async function launch(cfg: Config, repo: string, issue: Issue, phase: Phase, mod
     "--label", "software-factory=1", "--label", `sf.repo=${repo}`, "--label", `sf.issue=${issue.number}`, "--label", `sf.phase=${phase}`, "--label", `sf.mode=${mode}`,
     "--label", `sf.trigger=${trigger}`,
     ...agentLimits(cfg),
-    "-e", `REPO=${repo}`, "-e", `ISSUE=${issue.number}`, "-e", `BRANCH=factory/${issue.number}`,
+    "-e", `REPO=${repo}`, "-e", `ISSUE=${issue.number}`, "-e", `BRANCH=factory/${issue.number}`, "-e", `BASE=${mitTeststand(cfg, repo) ? TESTSTAND : ""}`,
     "-e", `MODEL=${cfg.model}`, "-e", `EFFORT=${cfg.effort ?? ""}`, "-e", `WORKFLOW=${cfg.workflow}`, "-e", `PHASE=${phase}`,
     "-e", "GH_TOKEN", "-e", authVar, // Werte kommen aus der Umgebung, nicht aus der Kommandozeile
     "-v", `${dir}:/work`, ...scenarioMount,
@@ -544,13 +710,19 @@ async function checkBuild(repo: string, issue: number, dir: string, prUrl?: stri
   if (!head) return `Der Branch \`factory/${issue}\` wurde nicht gepusht.`;
   if (verify.sha !== head) return `Die Checks liefen auf \`${String(verify.sha).slice(0, 7)}\`, gepusht ist aber \`${head.slice(0, 7)}\`. Nach dem letzten Commit muss \`factory-verify\` erneut laufen.`;
   if (prUrl) {
-    try {
-      const files = (await gh(["pr", "diff", prUrl, "--name-only"])).split("\n");
-      const spec = files.find((f) => /^features\/[^/]+\/spec\.md$/.test(f.trim()));
-      if (spec) return `Der Pull Request ändert die Spec \`${spec.trim()}\`. Die Spec ist der Vertrag und darf nur vom Menschen geändert werden.`;
-      const konzept = files.find((f) => f.trim().startsWith("docs/concept/"));
-      if (konzept) return `Der Pull Request ändert das Konzept \`${konzept.trim()}\`. Die Entwürfe sind Teil des Vertrags und dürfen nur vom Menschen geändert werden.`;
-    } catch {}
+    let files: string[] = [];
+    try { files = (await gh(["pr", "diff", prUrl, "--name-only"])).split("\n").map((f) => f.trim()); } catch {} // GitHub verweigert sehr große Diffs dauerhaft
+    const vertraege = files.filter((f) => /^features\/[^/]+\/spec\.md$/.test(f) || f.startsWith("docs/concept/"));
+    if (vertraege.length > 0) {
+      // Steht die Datei genau so im Standard-Branch (Teststand war dahinter zurück), hat sie der Mensch geändert, nicht der Agent
+      const standard = await defaultBranch(repo);
+      for (const f of vertraege) {
+        if ((await fileSha(repo, f, head)) === (await fileSha(repo, f, standard))) continue;
+        return f.startsWith("docs/concept/")
+          ? `Der Pull Request ändert das Konzept \`${f}\`. Die Entwürfe sind Teil des Vertrags und dürfen nur vom Menschen geändert werden.`
+          : `Der Pull Request ändert die Spec \`${f}\`. Die Spec ist der Vertrag und darf nur vom Menschen geändert werden.`;
+      }
+    }
   }
   if (vertrag) {
     // Fehler bei der Abfrage gehen nach oben: Der Container bleibt stehen und wird beim nächsten Durchlauf erneut ausgewertet
@@ -624,8 +796,9 @@ async function finish(cfg: Config, c: Container, reason?: string) {
   }
 
   if (ended) {
-    const { trigger, freigabe } = getState(cfg, c.repo, c.issue);
-    setState(cfg, c.repo, c.issue, { trigger, freigabe }); // Zähler für verlorene Läufe zurücksetzen, Auslöser und Freigabe behalten
+    const { trigger, freigabe, konflikte, abnahmeSha } = getState(cfg, c.repo, c.issue);
+    const bestanden = c.phase === "accept" && status.status === "review" && !status.unresolved ? abnahmeSha : undefined;
+    setState(cfg, c.repo, c.issue, { trigger, freigabe, konflikte, bestanden }); // Zähler für verlorene Läufe zurücksetzen, Auslöser und Freigabe behalten
     if (status.pr) await tasks.linkPR(c.repo, c.issue, status.pr).catch((e) => log("link:error", { repo: c.repo, issue: c.issue, error: String(e) }));
   } else {
     let detail = typeof result.result === "string" ? result.result.slice(-1500) : "";
@@ -639,6 +812,11 @@ async function finish(cfg: Config, c: Container, reason?: string) {
     gemeldet.add(lauf);
     await tasks.setStage(c.repo, issue, "failed");
     await syncBoard(cfg, issue.url, "failed");
+  }
+  const stand = ended ? status.status! : "failed";
+  // Im Teststand geht es nach bestandener Abnahme ohne den Menschen weiter
+  if (MELDEN[stand] && !(stand === "review" && getState(cfg, c.repo, c.issue).bestanden)) {
+    await melde(c.repo, MELDEN[stand], `Aufgabe #${c.issue}`, `https://github.com/${c.repo}/issues/${c.issue}`);
   }
   await docker(["rm", "-f", c.name]).catch(() => {});
 }
@@ -702,6 +880,11 @@ async function syncPreviews(cfg: Config, repo: string, issues: Issue[]) {
   const max = cfg.preview.max ?? 1;
   let previews = (await listPreviews()).filter((p) => p.repo === repo);
   const wanted = new Map<number, { url: string; number: number; sha: string }>();
+  // Der Teststand zuerst: Mit nur einem Vorschau-Platz ist er wichtiger als ein einzelnes Feature
+  if (issues.some((i) => stageOf(i) === "staged")) {
+    const pr = (await pulls(repo, TESTSTAND, "open"))[0];
+    if (pr) wanted.set(0, { url: pr.url, number: pr.number, sha: pr.headRefOid });
+  }
   for (const issue of issues.filter((i) => stageOf(i) === "review")) {
     const pr = JSON.parse(await gh(["pr", "list", "-R", repo, "--head", `factory/${issue.number}`, "--state", "open", "--json", "number,url,headRefOid"]))[0];
     if (pr) wanted.set(issue.number, { url: pr.url, number: pr.number, sha: pr.headRefOid });
@@ -736,7 +919,7 @@ async function syncPreviews(cfg: Config, repo: string, issues: Issue[]) {
     mkdirSync(src, { recursive: true });
     chownSync(src, CONTAINER_UID, CONTAINER_UID);
     const ghToken = await jobToken();
-    await docker(["run", "--rm", "-e", `REPO=${repo}`, "-e", `BRANCH=factory/${issueNr}`, "-e", "GH_TOKEN",
+    await docker(["run", "--rm", "-e", `REPO=${repo}`, "-e", `BRANCH=${issueNr === 0 ? TESTSTAND : `factory/${issueNr}`}`, "-e", "GH_TOKEN",
       "-v", `${src}:/src`, "--entrypoint", "bash", image, "-c",
       `gh auth setup-git >/dev/null && gh repo clone "$REPO" /src/app -- --quiet --depth 1 --branch "$BRANCH"`], { GH_TOKEN: ghToken });
 
@@ -852,17 +1035,23 @@ async function tickRepo(cfg: Config, repo: string, containers: Container[], slot
   }
 
   // Review abgeschlossen: PR gemergt → Fertig
-  const closed = await tasks.listClosedInReview(repo);
+  const closed = await tasks.listClosedInStage(repo, "review");
   for (const issue of [...closed, ...issues.filter((i) => stageOf(i) === "review")]) {
-    if (await findPr(repo, issue.number, "merged")) {
-      await tasks.setStage(repo, issue, "done");
-      await syncBoard(cfg, issue.url, "done");
-      rmSync(jobDir(cfg, repo, issue.number), { recursive: true, force: true });
-      rmSync(scenarioDir(cfg, repo, issue.number), { recursive: true, force: true });
-      rmSync(stateFile(cfg, repo, issue.number), { force: true });
-      log("job:done", { repo, issue: issue.number });
+    if (mitTeststand(cfg, repo) && !closed.includes(issue)) {
+      try { await inDenTeststand(cfg, repo, issue); }
+      catch (e) { log("teststand:error", { repo, issue: issue.number, error: String(e) }); }
+      if (stageOf(issue) !== "review") continue;
     }
+    const pr = (await pulls(repo, `factory/${issue.number}`, "merged"))[0];
+    if (!pr) continue;
+    if (pr.baseRefName !== TESTSTAND || closed.includes(issue)) { await fertig(cfg, repo, issue); continue; }
+    await stagedLabel(repo);
+    await tasks.postComment(repo, issue.number, "staged:accept", `### ✅ Im Teststand\n\nDie Abnahme ist bestanden, das Feature ist mit den anderen zusammengeführt. In den Hauptstand kommt es erst, wenn du den Pull Request „Teststand übernehmen“ zusammenführst.`);
+    await tasks.setStage(repo, issue, "staged");
+    await syncBoard(cfg, issue.url, "staged");
+    aufraeumen(cfg, repo, issue.number);
   }
+  await teststandAbgleichen(cfg, repo, issues).catch((e) => log("teststand:error", { repo, error: String(e) }));
 
   for (const issue of issues) {
     const status = stageOf(issue);
@@ -876,7 +1065,7 @@ async function tickRepo(cfg: Config, repo: string, containers: Container[], slot
     if (!status) { await tasks.setStage(repo, issue, "new"); }
     const current = stageOf(issue)!;
     await syncBoard(cfg, issue.url, current);
-    if (current === "done") continue;
+    if (current === "done" || current === "staged") continue;
 
     // Was als Nächstes zu tun ist
     let phase: Phase | null = null;
@@ -914,12 +1103,21 @@ async function tickRepo(cfg: Config, repo: string, containers: Container[], slot
       if (prUrl) { phase = "build"; mode = "change-request"; }
     }
     if (!phase) continue;
+    if (current === "new" || current === "question") {
+      try { if (!(await anDerReihe(cfg, repo, issue, issues, current))) continue; }
+      catch (e) { log("order:error", { repo, issue: issue.number, error: String(e) }); continue; }
+    }
     // Ein gemeinsamer Platz-Pool für alle Phasen. Ohne freien Platz bleibt das Issue in seinem Status und kommt beim nächsten Durchlauf dran.
     if (slots.free <= 0) continue;
     // Vor Prüfung und Bau: Gilt die Freigabe noch? GitHub-Fehler halten nur diese Aufgabe auf, bis zum nächsten Durchlauf
     if (phase !== "accept") {
       try { if (!(await freigabeGilt(cfg, repo, issue))) continue; }
       catch (e) { log("approval:error", { repo, issue: issue.number, error: String(e) }); continue; }
+    }
+    let konflikt = false;
+    if (mitTeststand(cfg, repo) && phase !== "accept") {
+      try { konflikt = await teststandAuffrischen(repo); }
+      catch (e) { log("teststand:error", { repo, issue: issue.number, error: String(e) }); continue; }
     }
     if (lost && !(await lostJob(cfg, repo, issue))) continue;
 
@@ -932,8 +1130,8 @@ async function tickRepo(cfg: Config, repo: string, containers: Container[], slot
       await launch(cfg, repo, issue, "accept", mode, prUrl,
         `Abnahme-Runde: ${reworks + 1}${last ? " (letzte Runde: keine Rückgabe mehr. Bestanden → accepted, sonst unresolved)" : ""}${fassung ? `\n${fassung}` : ""}`);
     } else {
-      await launch(cfg, repo, issue, phase, mode, prUrl,
-        fassung || undefined, lost);
+      const hinweis = konflikt ? `Der Teststand hat Konflikte mit dem Stand von origin/${await defaultBranch(repo)}. Führ zuerst \`git merge origin/${await defaultBranch(repo)}\` aus und lös die Konflikte so, dass beides funktioniert. Dieser Merge ist hier ausdrücklich erlaubt, auch wenn er fremde Specs mitbringt.` : "";
+      await launch(cfg, repo, issue, phase, mode, prUrl, [fassung, hinweis].filter(Boolean).join("\n- ") || undefined, lost);
     }
     slots.free--;
   }

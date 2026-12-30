@@ -1,7 +1,7 @@
 ---
 name: server
 description: Zeigt und ändert die Einstellungen der Software Factory auf dem Server (gleichzeitige Läufe, Modell, Denkstufe, Speicher je Lauf), startet den Runner neu oder aktualisiert die Factory. Nur auf Aufruf durch den Nutzer.
-argument-hint: "[zeigen | parallel <1-4> | modell <name> | denkstufe <stufe> | speicher <z. B. 3g> | neustart | aktualisieren]"
+argument-hint: "[zeigen | parallel <1-4> | modell <name> | denkstufe <stufe> | teststand <projekt> an | speicher <z. B. 3g> | neustart | aktualisieren]"
 user-invocable: true
 disable-model-invocation: true
 ---
@@ -24,10 +24,13 @@ Server und Ordner stehen in `${CLAUDE_PLUGIN_ROOT}/factory.json` unter `server` 
 | `speicher 2500m` (je Lauf) | `einstellung.sh setzen containerMemory 2500m` |
 | „Zeitlimit 120 Minuten“ | `einstellung.sh setzen jobTimeoutMinutes 120` |
 | „zwei Vorschauen“ | `einstellung.sh setzen preview.max 2` |
+| `teststand office an` (oder `aus`) | `einstellung.sh teststand <besitzer>/<repo> an` |
 | `neustart` | `einstellung.sh neustart` |
 | `aktualisieren`, „Factory auf den neuesten Stand“ | `einstellung.sh aktualisieren` |
 
 Modell und Denkstufe gelten für alle Läufe (Prüfung, Entwicklung, Abnahme). Ein Kurzname wie `opus` meint immer das neueste Modell dieser Reihe, das Claude Code im Job-Image kennt; welches wirklich lief, zeigt `zeigen` unter `zuletzt-gelaufen`. Höhere Denkstufen brauchen mehr Zeit und mehr vom Kontingent des Claude-Abos: Bei `xhigh` oder `max` das einmal sagen, bevor du es setzt. Eine neue Denkstufe wirkt erst, wenn der Server die Factory-Fassung mit dieser Einstellung hat (`aktualisieren`).
+
+**Teststand:** Ist er für ein Projekt an, führt die Factory bestandene Features selbst auf dem Branch `factory-teststand` zusammen und baut dort weiter. In den Hauptstand kommt alles nur über einen Pull Request, den der Nutzer zusammenführt. Sag das in einem Satz, bevor du ihn einschaltest.
 
 Andere Einstellungen ändert dieser Befehl nicht (Projekte, Zugänge, Login der Factory). Dafür auf `docs/logilabs-vps-installation.md` im Factory-Repo verweisen.
 
