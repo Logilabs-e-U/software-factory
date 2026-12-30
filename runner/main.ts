@@ -395,9 +395,17 @@ async function anDerReihe(cfg: Config, repo: string, issue: Issue, issues: Issue
   }
   for (const n of vorgaengerVon(issue).filter((n) => !state.ohneVorgaenger?.includes(n))) {
     const offen = issues.find((i) => i.number === n);
+    if (offen && stageOf(offen) === "done") continue; // im Hauptstand, GitHub hat die Aufgabe nur nicht geschlossen
     // Ohne Teststand baut die Aufgabe auf dem Standard-Branch auf, dort fehlt ein Vorgänger aus dem Teststand noch
     if (offen && !(stageOf(offen) === "staged" && mitTeststand(cfg, repo))) return false;
-    if (offen || (await findPr(repo, n, "merged"))) continue;
+    if (offen) continue;
+    // Geschlossen: Entscheidend ist, wo der Code wirklich steckt
+    const gemergt = await pulls(repo, `factory/${n}`, "merged");
+    if (gemergt.some((p) => p.baseRefName !== TESTSTAND)) continue;
+    if (gemergt[0]) {
+      if (await imHauptstand(repo, await defaultBranch(repo), gemergt[0])) continue;
+      if (await enthaelt(repo, TESTSTAND, gemergt[0].headRefOid)) { if (mitTeststand(cfg, repo)) continue; return false; }
+    }
     await tasks.postComment(repo, issue.number, "question:check",
       `### ❓ Der Vorgänger #${n} wurde ohne Ergebnis geschlossen\n\nDiese Aufgabe sollte erst danach beginnen.\n\n` +
       `**Soll die Factory sie trotzdem bauen?**\n\n- **Ja:** antworte hier nur mit \`ja\`.\n- **Nein:** schließ diese Aufgabe.`);
@@ -441,6 +449,18 @@ type Pull = { number: number; url: string; title: string; body: string; baseRefN
 const pulls = async (repo: string, head: string, state: "open" | "merged"): Promise<Pull[]> =>
   eigene(JSON.parse(await gh(["pr", "list", "-R", repo, "--head", head, "--state", state, "--json", "number,url,title,body,baseRefName,headRefOid,mergeable,mergedAt,isCrossRepository"])));
 
+/** Steckt der Commit in diesem Branch? Gibt es Branch oder Commit nicht (mehr), dann nein. */
+async function enthaelt(repo: string, branch: string, sha: string): Promise<boolean> {
+  try { return Number((await gh(["api", `repos/${repo}/compare/${branch}...${sha}`, "--jq", ".ahead_by"])).trim()) === 0; }
+  catch (e) { if (/HTTP 404/.test(String(e))) return false; throw e; }
+}
+/** Ist ein in den Teststand zusammengeführtes Feature im Hauptstand? Ja, wenn der Teststand danach übernommen wurde (auch mit „Squash“). */
+async function imHauptstand(repo: string, standard: string, feature: Pull): Promise<boolean> {
+  const seit = Date.parse(feature.mergedAt ?? "") || Infinity;
+  if ((await pulls(repo, TESTSTAND, "merged")).some((p) => p.baseRefName === standard && Date.parse(p.mergedAt ?? "") >= seit)) return true;
+  return enthaelt(repo, standard, feature.headRefOid);
+}
+
 /** Bestandenes Feature in den Teststand übernehmen. Nur der geprüfte Commit, nur ohne offene Wünsche des Menschen. */
 async function inDenTeststand(cfg: Config, repo: string, issue: Issue) {
   const state = getState(cfg, repo, issue.number);
@@ -454,7 +474,11 @@ async function inDenTeststand(cfg: Config, repo: string, issue: Issue) {
   }
   /** Zurück in den Bau. Erst Kommentar, dann Status, dann Zustand: Bricht es dazwischen ab, macht der nächste Durchlauf weiter. */
   const nacharbeiten = async (text: string, extra: Partial<IssueState> = {}) => {
-    if (lastFactoryMarker(issue)?.status !== "rework") await tasks.postComment(repo, issue.number, "rework:accept", text);
+    if (lastFactoryMarker(issue)?.status !== "rework") {
+      await tasks.postComment(repo, issue.number, "rework:accept", text);
+      // Der Bau startet noch in diesem Durchlauf und muss den Auftrag schon kennen
+      issue.comments.push({ author: { login: FACTORY_LOGIN }, body: `${MARK}rework:accept -->\n${text}`, createdAt: new Date().toISOString() });
+    }
     await tasks.setStage(repo, issue, "working");
     setState(cfg, repo, issue.number, { ...state, bestanden: undefined, ...extra });
     await syncBoard(cfg, issue.url, "working");
@@ -505,16 +529,24 @@ async function teststandAbgleichen(cfg: Config, repo: string, issues: Issue[]) {
   const offen = issues.filter((i) => stageOf(i) === "staged");
   if (offen.length + geschlossen.length === 0) return;
   const standard = await defaultBranch(repo);
-  // Im Hauptstand ist ein Feature, wenn der Teststand nach ihm übernommen wurde (auch mit „Squash“) oder nichts mehr voraus ist
+  // -1: Den Branch gibt es nicht (mehr)
   const voraus = Number((await gh(["api", `repos/${repo}/compare/${standard}...${TESTSTAND}`, "--jq", ".ahead_by"]).catch((e) => { if (/HTTP 404/.test(String(e))) return "-1"; throw e; })).trim());
-  const uebernommen = Math.max(0, ...(await pulls(repo, TESTSTAND, "merged")).filter((p) => p.baseRefName === standard).map((p) => Date.parse(p.mergedAt ?? "") || 0));
   const staged: Issue[] = [];
   for (const issue of [...geschlossen, ...offen]) {
     const zu = geschlossen.includes(issue);
-    const seit = Date.parse((await pulls(repo, `factory/${issue.number}`, "merged"))[0]?.mergedAt ?? "") || Infinity;
-    if (voraus === 0 || uebernommen >= seit) {
+    const feature = (await pulls(repo, `factory/${issue.number}`, "merged"))[0];
+    if (feature && (await imHauptstand(repo, standard, feature))) {
       if (!zu) await gh(["issue", "close", String(issue.number), "-R", repo]);
       await fertig(cfg, repo, issue);
+      continue;
+    }
+    if (voraus <= 0) { // Teststand gelöscht oder zurückgesetzt, ohne ihn zu übernehmen: Der Code ist weder dort noch im Hauptstand
+      if (!zu) {
+        await tasks.postComment(repo, issue.number, "failed:build", `### ⚠️ Das Feature ist nicht mehr im Teststand\n\nDer Branch \`${TESTSTAND}\` wurde gelöscht oder zurückgesetzt, bevor er in den Hauptstand übernommen wurde.\n\n_Schreib hier einen Kommentar, dann bringt die Factory das Feature mit einem neuen Pull Request wieder hinein. Brauchst du es nicht mehr, schließ die Aufgabe._`);
+        await melde(repo, MELDEN.failed, issue.title, issue.url);
+      }
+      await tasks.setStage(repo, issue, "failed");
+      await syncBoard(cfg, issue.url, "failed");
       continue;
     }
     if (zu) {
@@ -525,7 +557,7 @@ async function teststandAbgleichen(cfg: Config, repo: string, issues: Issue[]) {
     }
     staged.push(issue);
   }
-  if (staged.length === 0 || voraus < 0) return;
+  if (staged.length === 0) return;
   staged.sort((a, b) => a.number - b.number);
   const liste = staged.map((i) => `- Closes #${i.number}: ${i.title}`).join("\n");
   const text = `${MARK}teststand -->\n## Teststand übernehmen\n\nDiese Aufgaben sind einzeln abgenommen und im Teststand zusammengeführt:\n\n${liste}\n\n` +
@@ -1180,7 +1212,7 @@ async function tickRepo(cfg: Config, repo: string, containers: Container[], slot
       if (prUrl) { phase = "build"; mode = "change-request"; }
     }
     if (!phase) continue;
-    if (current === "new" || current === "question") {
+    if (current === "new" || current === "question" || current === "approved") {
       try { if (!(await anDerReihe(cfg, repo, issue, issues, current))) continue; }
       catch (e) { log("order:error", { repo, issue: issue.number, error: String(e) }); continue; }
     }

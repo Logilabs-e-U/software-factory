@@ -23,7 +23,7 @@ STUFE="$(gh api "repos/$R/issues/$A" --jq '(.labels|map(.name)|map(select(starts
 fi
 [ -n "$STAND" ] || fail "Der angezeigte Stand fehlt (Zeile „stand:“ aus den Daten von prs.sh)."
 [ "$STAND" = "$sha" ] || fail "Seit der Anzeige ist etwas dazugekommen. Bitte die Daten neu holen und noch einmal ansehen."
-[ "$mergeable" != "false" ] || fail "Konflikt mit dem Standard-Branch. Änderung bei der Factory verlangen."
+[ "$mergeable" != "false" ] || { [ "$branch" = factory-teststand ] && fail "Konflikt zwischen Teststand und Standard-Branch. Mit /factory:bug eine Aufgabe „Konflikt zwischen Teststand und Hauptstand lösen“ anlegen, die Factory löst ihn beim Bauen."; fail "Konflikt mit dem Standard-Branch. Änderung bei der Factory verlangen."; }
 if [ "${FACTORY_PROBE:-0}" = 1 ]; then echo "PROBE: würde zusammenführen: $R #$NR ($sha)"; exit 0; fi
 # Nur genau den geprüften Stand zusammenführen: Kommt inzwischen ein neuer Commit, lehnt GitHub ab.
 gh api -X PUT "repos/$R/pulls/$NR/merge" -f merge_method=merge -f sha="$sha" --jq .message >/dev/null
