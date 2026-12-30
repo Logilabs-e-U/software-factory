@@ -724,3 +724,17 @@ test("Meldung geht an die eingestellte Adresse, ohne sie passiert nichts", async
     assert.ok(JSON.parse(gesendet[0][1]).text.includes("a/b: T"));
   } finally { delete process.env.MELDUNG_URL; globalThis.fetch = alt; }
 });
+
+test("context7 gibt es nur im Bau, abschaltbar, und der Schlüssel steht nie in der Kommandozeile", async () => {
+  const lauf = async (stage: string, extra = {}) => { const w = welt(cfg(extra)).issue(1, stage); await w.tick(); return calls.find((x) => x.cmd[1] === "run" && x.cmd.includes("software-factory=1"))!.cmd; };
+  try {
+    process.env.CONTEXT7_API_KEY = "ctx7sk-geheim";
+    const bau = await lauf("approved");
+    assert.ok(bau.includes("CONTEXT7=1") && bau.includes("CONTEXT7_API_KEY")); assert.ok(!bau.join(" ").includes("geheim"));
+    assert.ok(!(await lauf("new")).includes("CONTEXT7=1"));
+    assert.ok(!(await lauf("approved", { context7: false })).includes("CONTEXT7=1"));
+    delete process.env.CONTEXT7_API_KEY;
+    assert.ok(!(await lauf("approved")).includes("CONTEXT7_API_KEY"));
+  } finally { delete process.env.CONTEXT7_API_KEY; }
+  assert.ok(!redact("x ctx7sk-abc-123 y").includes("abc"));
+});

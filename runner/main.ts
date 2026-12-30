@@ -18,6 +18,8 @@ export type Config = {
   model: string;
   /** Denkstufe für alle Agents: low, medium, high, xhigh oder max. Leer = Vorgabe von Claude Code für das Modell. */
   effort?: string;
+  /** Aktuelle Dokumentation von Bibliotheken über context7 in den Bau-Läufen. Vorgabe: an. */
+  context7?: boolean;
   workflow: string;
   pollSeconds: number;
   jobTimeoutMinutes: number;
@@ -170,7 +172,8 @@ export function redact(text: string): string {
   return text
     .replace(/sk-ant-[A-Za-z0-9_-]+/g, "[Zugangsdaten entfernt]")
     .replace(/\b(gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,})\b/g, "[Zugangsdaten entfernt]")
-    .replace(/(CLAUDE_CODE_OAUTH_TOKEN|ANTHROPIC_API_KEY|GH_TOKEN|GITHUB_TOKEN)=\S+/g, "$1=[entfernt]");
+    .replace(/\bctx7sk[-_][A-Za-z0-9_-]+/g, "[Zugangsdaten entfernt]")
+    .replace(/(CONTEXT7_API_KEY|CLAUDE_CODE_OAUTH_TOKEN|ANTHROPIC_API_KEY|GH_TOKEN|GITHUB_TOKEN)=\S+/g, "$1=[entfernt]");
 }
 
 // ---------- Dauerhafter Zustand pro Issue (nur für den Runner) ----------
@@ -684,6 +687,8 @@ async function launch(cfg: Config, repo: string, issue: Issue, phase: Phase, mod
 
   const ghToken = await jobToken();
   const authVar = process.env.CLAUDE_CODE_OAUTH_TOKEN ? "CLAUDE_CODE_OAUTH_TOKEN" : "ANTHROPIC_API_KEY";
+  // Nur der Bau schlägt Dokumentation nach. Der Schlüssel ist freiwillig (höheres Kontingent).
+  const context7 = phase === "build" && cfg.context7 !== false ? ["-e", "CONTEXT7=1", ...(process.env.CONTEXT7_API_KEY?.trim() ? ["-e", "CONTEXT7_API_KEY"] : [])] : [];
   await docker(["rm", "-f", name]).catch(() => {});
   await docker([
     "run", "-d", "--name", name,
@@ -692,6 +697,7 @@ async function launch(cfg: Config, repo: string, issue: Issue, phase: Phase, mod
     ...agentLimits(cfg),
     "-e", `REPO=${repo}`, "-e", `ISSUE=${issue.number}`, "-e", `BRANCH=factory/${issue.number}`, "-e", `BASE=${mitTeststand(cfg, repo) ? TESTSTAND : ""}`,
     "-e", `MODEL=${cfg.model}`, "-e", `EFFORT=${cfg.effort ?? ""}`, "-e", `WORKFLOW=${cfg.workflow}`, "-e", `PHASE=${phase}`,
+    ...context7,
     "-e", "GH_TOKEN", "-e", authVar, // Werte kommen aus der Umgebung, nicht aus der Kommandozeile
     "-v", `${dir}:/work`, ...scenarioMount,
     await imageFor(cfg, repo),

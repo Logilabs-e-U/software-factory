@@ -53,13 +53,23 @@ if [ "$PHASE" != "check" ] && [ -f .factory/setup.json ]; then
   fi
 fi
 
+# Dokumentation nachschlagen (context7). Die Datei liegt außerhalb von /work, damit ein Schlüssel nie im Job-Ordner landet.
+# Ist der Dienst nicht erreichbar, läuft Claude Code ohne ihn weiter.
+DOKU=()
+if [ "${CONTEXT7:-}" = 1 ]; then
+  (umask 077; jq -n '{mcpServers:{context7:({type:"http",url:"https://mcp.context7.com/mcp"}
+    + (if (env.CONTEXT7_API_KEY // "") == "" then {} else {headers:{Authorization:("Bearer " + env.CONTEXT7_API_KEY)}} end))}}' > "$HOME/context7.json")
+  DOKU=(--mcp-config "$HOME/context7.json")
+fi
+unset CONTEXT7_API_KEY
+
 export FACTORY_DEFAULT_BRANCH="$DEFAULT_BRANCH"
 log "Starte Claude Code ($MODEL, Denkstufe ${EFFORT:-Vorgabe}, Phase: $PHASE, Workflow: $WORKFLOW) für $REPO#$ISSUE auf $BRANCH"
 set +e
 claude -p "$(cat /work/prompt.md)" \
   --append-system-prompt-file /factory/playbook.md \
   --add-dir "/factory/workflows/$WORKFLOW" \
-  --model "$MODEL" "${STUFE[@]}" \
+  --model "$MODEL" "${STUFE[@]}" "${DOKU[@]}" \
   --dangerously-skip-permissions \
   --output-format stream-json --verbose \
   > /work/claude.jsonl 2> /work/claude.err

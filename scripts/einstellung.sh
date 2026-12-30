@@ -8,7 +8,7 @@
 #   ./scripts/einstellung.sh neustart
 #   ./scripts/einstellung.sh aktualisieren
 #
-# Namen: maxParallel (1-4), model (opus|sonnet|haiku|fable oder volle Kennung wie claude-opus-5-5), effort (low|medium|high|xhigh|max|vorgabe), containerMemory (z. B. 3g, 2500m),
+# Namen: maxParallel (1-4), model (opus|sonnet|haiku|fable oder volle Kennung wie claude-opus-5-5), effort (low|medium|high|xhigh|max|vorgabe), context7 (an|aus), containerMemory (z. B. 3g, 2500m),
 #        jobTimeoutMinutes (10-240), preview.max (0-3), preview.memory (z. B. 1500m)
 set -euo pipefail
 CONF="${FACTORY_CONFIG:-/etc/software-factory/config.json}"
@@ -26,6 +26,7 @@ zeigen() {
   echo "== Einstellungen"
   jq -r '"maxParallel: \(.maxParallel // 1)
 model: \(.model // "opus")
+context7: \(if .context7 == false then "aus" else "an" end)
 effort: \(.effort // "" | if . == "" then "Vorgabe von Claude Code" else . end)
 containerMemory: \(.containerMemory // "3g")
 jobTimeoutMinutes: \(.jobTimeoutMinutes // 90)
@@ -68,6 +69,9 @@ setzen() {
     model)
       [[ "$wert" =~ ^(opus|sonnet|haiku|fable|claude-[a-z0-9-]{3,40})$ ]] || fail "model muss opus, sonnet, haiku, fable oder eine volle Kennung wie claude-opus-5-5 sein."
       filter='.model = $w' ;;
+    context7)
+      [[ "$wert" =~ ^(an|aus)$ ]] || fail "context7 muss an oder aus sein."
+      filter='.context7 = ($w == "an")' ;;
     effort)
       [[ "$wert" =~ ^(low|medium|high|xhigh|max|vorgabe)$ ]] || fail "effort muss low, medium, high, xhigh, max oder vorgabe sein."
       if [ "$wert" = vorgabe ]; then filter='del(.effort)'; else filter='.effort = $w'; fi ;;
@@ -86,7 +90,7 @@ setzen() {
       [[ "$wert" =~ ^[0-9]+[mg]$ ]] || fail "preview.memory braucht die Form 1500m oder 2g."
       jq -e '.preview' "$CONF" >/dev/null || fail "Die Vorschau ist nicht eingerichtet."
       filter='.preview.memory = $w' ;;
-    *) fail "Unbekannte Einstellung: $name. Erlaubt: maxParallel, model, effort, containerMemory, jobTimeoutMinutes, preview.max, preview.memory" ;;
+    *) fail "Unbekannte Einstellung: $name. Erlaubt: maxParallel, model, effort, context7, containerMemory, jobTimeoutMinutes, preview.max, preview.memory" ;;
   esac
 
   local tmp; tmp="$(mktemp "$(dirname "$CONF")/.config.XXXXXX")"

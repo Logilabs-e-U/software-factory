@@ -24,6 +24,7 @@ Server und Ordner stehen in `${CLAUDE_PLUGIN_ROOT}/factory.json` unter `server` 
 | `speicher 2500m` (je Lauf) | `einstellung.sh setzen containerMemory 2500m` |
 | „Zeitlimit 120 Minuten“ | `einstellung.sh setzen jobTimeoutMinutes 120` |
 | „zwei Vorschauen“ | `einstellung.sh setzen preview.max 2` |
+| `context7 aus` (oder `an`) | `einstellung.sh setzen context7 aus` |
 | `teststand office an` (oder `aus`) | `einstellung.sh teststand <besitzer>/<repo> an` |
 | `neustart` | `einstellung.sh neustart` |
 | `aktualisieren`, „Factory auf den neuesten Stand“ | `einstellung.sh aktualisieren` |

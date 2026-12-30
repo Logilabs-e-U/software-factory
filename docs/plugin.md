@@ -44,6 +44,11 @@ Welche Organisation durchsucht wird, steht in `plugin/factory.json`. In Cloud-Se
 
 **Nachricht aufs Handy** (freiwillig): Steht `MELDUNG_URL` in `/etc/software-factory/secrets.env`, schickt die Factory eine kurze Nachricht, wenn sie auf dich wartet. Es geht eine Slack-Adresse (Incoming Webhook) oder ein eigener ntfy-Server. Die Nachricht enthält Projekt, Titel und Link. Öffentliche ntfy-Themen kann jeder mitlesen, der den Namen kennt.
 
+## Aktuelle Dokumentation (context7)
+Beim Bauen schlägt die Factory Bibliotheken in context7 nach, statt sich auf ihr Gedächtnis zu verlassen. Nach außen gehen laut Arbeitsanweisung nur der Name der Bibliothek, die Version und eine technische Frage, nie Code oder Inhalte deines Projekts. Fällt der Dienst aus, baut sie normal weiter. Abschalten: `/factory:server context7 aus`.
+
+Es geht ohne Anmeldung, mit begrenztem Kontingent. Mit einem kostenlosen Schlüssel von context7.com gibt es mehr. Er kommt als `CONTEXT7_API_KEY` in `/etc/software-factory/secrets.env`, danach den Dienst neu starten.
+
 ## Rückfragen
 
 Lesen läuft ohne Rückfrage: Projektliste, Stand und offene Pull Requests holen mitgelieferte Skripte (`plugin/scripts/`), die das Plugin vorab freigibt. Eine Ausnahme beim Schreiben: `/factory:init` kopiert die Dateien der Vorlage ohne weitere Rückfrage in den Projektordner (`plugin/scripts/vorlage.sh`, überschreibt nie eine vorhandene Datei), nachdem Claude im Chat gefragt hat. Auch Aufgabe anlegen, Änderungswunsch senden und Zusammenführen laufen über feste Skripte (`aufgabe.sh`, `kommentar.sh`, `merge.sh`) ohne Rückfrage von Claude Code. Die Sicherung liegt woanders: `/factory:to-factory`, `/factory:bug` und `/factory:merge` startet nur der Nutzer selbst, bei Fehlermeldung und Änderungswunsch zeigt Claude vorher den Entwurf, und die Skripte prüfen selbst (Factory-Projekt, keine doppelte Übergabe, Abnahme bestanden, kein Konflikt). Eine Rückfrage kann noch kommen, wenn Claude die Textdatei schreibt.
